@@ -330,6 +330,10 @@
       }
     }
 
+    getLinkCapacity() {
+      return (this.level && this.level.meta && this.level.meta.linkCapacity) || CONFIG.LINK_CAPACITY;
+    }
+
     getLinkKey(fromId, toId) {
       return fromId + "->" + toId;
     }
@@ -347,7 +351,8 @@
     tryEnqueueOrSend(fromNode, toNode, color, speed, hops, maxHops) {
       const linkKey = this.getLinkKey(fromNode.id, toNode.id);
       const active = this.countActiveOnLink(linkKey);
-      if (active < CONFIG.LINK_CAPACITY) {
+      const cap = this.getLinkCapacity();
+      if (active < cap) {
         this.linkPackets.push(
           new LinkPacket(
             fromNode.x,
@@ -397,7 +402,7 @@
       if (!linkKey) return;
       const q = this.linkQueues[linkKey];
       if (!q || q.length === 0) return;
-      if (this.countActiveOnLink(linkKey) < CONFIG.LINK_CAPACITY) {
+      if (this.countActiveOnLink(linkKey) < this.getLinkCapacity()) {
         const item = q.shift();
         this.linkPackets.push(
           new LinkPacket(
@@ -430,16 +435,23 @@
       if (this.packetSpawnTimer <= 0) {
         const meta = this.level.meta || {};
         this.packetSpawnTimer = meta.spawnInterval || CONFIG.NET_PACKET_INTERVAL;
-        const speed = meta.packetSpeed || CONFIG.NET_PACKET_SPEED;
+        const baseSpeed = meta.packetSpeed || CONFIG.NET_PACKET_SPEED;
         const palette = CONFIG.COLORS.DEST_COLORS;
-        const src = nodeMap["src"];
-        if (src) {
-          const firstLink = links.find((l) => l.from === "src") || links[0];
-          const target = nodeMap[firstLink.to];
-          if (target) {
-            const color = palette[Math.floor(this.time * 2) % palette.length];
-            this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS);
-          }
+        const virusLink = this.level.virus && links[this.level.virus.linkIndex];
+        const virusKey = virusLink ? this.getLinkKey(virusLink.from, virusLink.to) : null;
+
+        for (let s = 0; s < nodes.length; s++) {
+          const src = nodes[s];
+          if (src.type !== "source") continue;
+          const outLink = links.find((l) => l.from === src.id) || links[0];
+          const target = outLink && nodeMap[outLink.to];
+          if (!target) continue;
+          const linkKey = this.getLinkKey(src.id, target.id);
+          const speed = virusKey && linkKey === virusKey
+            ? baseSpeed * this.level.virus.factor
+            : baseSpeed;
+          const color = palette[(Math.floor(this.time * 2) + s) % palette.length];
+          this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS);
         }
       }
 
@@ -578,7 +590,8 @@
         const linkKey = this.getLinkKey(l.from, l.to);
         const active = this.countActiveOnLink(linkKey);
         const queued = this.linkQueues[linkKey] ? this.linkQueues[linkKey].length : 0;
-        const ratio = active / CONFIG.LINK_CAPACITY;
+        const ratio = active / this.getLinkCapacity();
+        const isVirus = this.level.virus && this.level.virus.linkIndex === i;
         let strokeColor = CONFIG.COLORS.LINK_GREEN;
         if (ratio >= 1 || queued > 0) {
           strokeColor = CONFIG.COLORS.LINK_RED;
@@ -592,18 +605,20 @@
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
 
-        if (queued > 0) {
+        if (queued > 0 || isVirus) {
           const mx = (a.x + b.x) / 2;
           const my = (a.y + b.y) / 2;
           ctx.setLineDash([]);
           ctx.globalAlpha = 0.92;
           ctx.fillStyle = "#0b1020";
-          ctx.fillRect(mx - 14, my - 9, 28, 18);
+          const label = isVirus ? (queued > 0 ? "VIRUS +" + queued : "VIRUS") : "+" + queued;
+          const bw = isVirus ? 58 : 28;
+          ctx.fillRect(mx - bw / 2, my - 9, bw, 18);
           ctx.font = "bold 11px 'Segoe UI', Tahoma, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillStyle = CONFIG.COLORS.LINK_RED;
-          ctx.fillText("+" + queued, mx, my);
+          ctx.fillStyle = isVirus ? CONFIG.COLORS.TELEPORT : CONFIG.COLORS.LINK_RED;
+          ctx.fillText(label, mx, my);
           ctx.setLineDash([6, 6]);
         }
       }
@@ -785,12 +800,13 @@
 
       // Congestion warning if any link is full or has queued packets
       let congested = false;
+      const cap = this.getLinkCapacity();
       const links = this.level.links || [];
       for (let i = 0; i < links.length; i++) {
         const linkKey = this.getLinkKey(links[i].from, links[i].to);
         const active = this.countActiveOnLink(linkKey);
         const queued = this.linkQueues[linkKey] ? this.linkQueues[linkKey].length : 0;
-        if (active >= CONFIG.LINK_CAPACITY || queued > 0) {
+        if (active >= cap || queued > 0) {
           congested = true;
           break;
         }

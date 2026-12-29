@@ -125,10 +125,12 @@
     {
       spawnInterval: 1.7,
       packetSpeed: 125,
+      linkCapacity: 1,
+      hasVirus: true,
       deliveryTarget: 10,
       dropLimit: 5,
       timeLimit: 90,
-      hint: ""
+      hint: "VIRUS ALERT: One link is slowed! Watch link capacity."
     },
     {
       spawnInterval: 1.4,
@@ -219,6 +221,18 @@
       label: "SRC"
     });
 
+    // Level 2: 2 sources
+    if (safeIndex === 1) {
+      nodes.push({
+        id: "src_2",
+        type: "source",
+        x: CONFIG.TILE * 1.5,
+        y: CONFIG.TILE * 13.5,
+        color: CONFIG.COLORS.PLAYER,
+        label: "SRC2"
+      });
+    }
+
     const destColor = CONFIG.COLORS.DEST_COLORS[safeIndex % CONFIG.COLORS.DEST_COLORS.length];
     nodes.push({
       id: "dst",
@@ -281,6 +295,14 @@
       links.push({ from: routerIds[routerIds.length - 1], to: "dst", color: destColor });
     }
 
+    if (safeIndex === 1) {
+      links.push({ from: "src_2", to: routerIds.length > 0 ? routerIds[0] : "dst", color: CONFIG.COLORS.LINK });
+    }
+
+    const virus = meta.hasVirus && links.length > 0
+      ? { linkIndex: 0, factor: 0.45 }
+      : null;
+
     // Give each router candidate outgoing links so players can cycle them
     const allNodeIds = nodes.map((n) => n.id);
     for (let i = 0; i < nodes.length; i++) {
@@ -312,7 +334,8 @@
       drones,
       nodes,
       links,
-      meta
+      meta,
+      virus
     };
   }
 
