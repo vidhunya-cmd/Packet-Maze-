@@ -40,6 +40,9 @@
       this.unlocked = 0;
       this.bestScores = new Array(LEVEL_COUNT).fill(0);
       this.audioCtx = null;
+      this.muted = false;
+      this.showHelp = false;
+      this.helpBtn = { x: CONFIG.WIDTH / 2 - 76, y: CONFIG.HEIGHT / 2 + 168, w: 152, h: 32 };
       this.loadProgress();
       this.loadLevel(0);
     }
@@ -61,7 +64,7 @@
       this.spawnBurst(x, y, "#ffffff", 6);
     }
 
-    playDeliveryPing() {
+    unlockAudio() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -71,21 +74,49 @@
         if (this.audioCtx.state === "suspended") {
           this.audioCtx.resume();
         }
+      } catch (err) {
+        // Ignore audio errors
+      }
+    }
+
+    playTone(freqStart, freqEnd, duration, type, volume) {
+      if (this.muted) return;
+      try {
+        this.unlockAudio();
+        if (!this.audioCtx) return;
         const now = this.audioCtx.currentTime;
         const osc = this.audioCtx.createOscillator();
         const gain = this.audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(660, now);
-        osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
-        gain.gain.setValueAtTime(0.08, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+        gain.gain.setValueAtTime(volume || 0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
         osc.connect(gain);
         gain.connect(this.audioCtx.destination);
         osc.start(now);
-        osc.stop(now + 0.17);
+        osc.stop(now + duration + 0.02);
       } catch (err) {
         // Ignore audio errors if blocked or unsupported
       }
+    }
+
+    playActionBeep() {
+      this.playTone(440, 620, 0.07, "triangle", 0.06);
+    }
+
+    playDamageBeep() {
+      this.playTone(220, 110, 0.16, "sawtooth", 0.06);
+    }
+
+    playWinBeep() {
+      this.playTone(523, 659, 0.12, "sine", 0.08);
+      setTimeout(() => this.playTone(659, 784, 0.14, "sine", 0.08), 110);
+      setTimeout(() => this.playTone(784, 1046, 0.22, "sine", 0.09), 230);
+    }
+
+    playDeliveryPing() {
+      this.playTone(660, 990, 0.14, "sine", 0.08);
     }
 
     spawnBurst(x, y, color, count) {
@@ -218,20 +249,47 @@
       const clickedPause = click && this.isPointInRect(click.x, click.y, this.pauseBtn);
       const clickedRestart = click && this.isPointInRect(click.x, click.y, this.restartBtn);
 
+      if (this.input.consume("KeyM")) {
+        this.muted = !this.muted;
+      }
+
+      if (click || this.input.consume("Enter")) {
+        this.unlockAudio();
+      }
+
       // State transitions
       if (this.state === CONFIG.STATES.MENU) {
         this.updateLinkPackets(dt);
+        if (this.showHelp) {
+          if (click || this.input.consume("KeyH") || this.input.consume("Escape")) {
+            this.showHelp = false;
+          }
+          this.input.clearFrame();
+          return;
+        }
+        if (click && this.isPointInRect(click.x, click.y, this.helpBtn)) {
+          this.showHelp = true;
+          this.playActionBeep();
+          this.input.clearFrame();
+          return;
+        }
+        if (this.input.consume("KeyH")) {
+          this.showHelp = true;
+          this.input.clearFrame();
+          return;
+        }
         if (click) {
           for (let i = 0; i < this.levelButtons.length; i++) {
             const btn = this.levelButtons[i];
             if (i <= this.unlocked && this.isPointInRect(click.x, click.y, btn)) {
+              this.playActionBeep();
               this.startNewGame(i);
               this.input.clearFrame();
               return;
             }
           }
         }
-        if (this.input.consume("Enter")) {
+        if (this.input.isDown("Enter")) {
           this.startNewGame(0);
         }
         this.input.clearFrame();
@@ -281,6 +339,7 @@
             if (dx * dx + dy * dy <= 18 * 18) {
               n.outIndex = (n.outIndex + 1) % n.outLinks.length;
               this.spawnBurst(n.x, n.y, n.color || CONFIG.COLORS.ROUTER, 8);
+              this.playActionBeep();
               break;
             }
           }
@@ -295,6 +354,7 @@
       this.updateLinkPackets(dt);
       if (this.score >= CONFIG.DELIVERY_TARGET) {
         this.recordLevelWin();
+        this.playWinBeep();
         this.state = CONFIG.STATES.WIN;
         this.input.clearFrame();
         return;
@@ -341,6 +401,7 @@
           this.resets += 1;
           this.lives -= 1;
           this.shakeTime = 0.25;
+          this.playDamageBeep();
           this.spawnBurst(this.player.x, this.player.y, CONFIG.COLORS.DRONE, 18);
           if (this.lives <= 0) {
             this.state = CONFIG.STATES.LOSE;
@@ -518,6 +579,9 @@
         this.drops += 1;
       }
       this.spawnDropBurst(fromNode.x, fromNode.y);
+      if (this.state === CONFIG.STATES.PLAYING) {
+        this.playDamageBeep();
+      }
       return false;
     }
 
@@ -623,6 +687,7 @@
                 this.playDeliveryPing();
               } else {
                 this.drops += 1;
+                this.playDamageBeep();
                 this.spawnDropBurst(node.x, node.y);
               }
             }
@@ -1113,6 +1178,42 @@
           btn.x + btn.w / 2,
           btn.y + 44
         );
+      }
+
+      // How to Play button on MENU
+      const hHover = this.isPointInRect(this.input.mouseX, this.input.mouseY, this.helpBtn);
+      ctx.fillStyle = hHover ? "rgba(0, 229, 255, 0.22)" : "rgba(15, 23, 42, 0.9)";
+      ctx.fillRect(this.helpBtn.x, this.helpBtn.y, this.helpBtn.w, this.helpBtn.h);
+      ctx.strokeStyle = hHover ? CONFIG.COLORS.PLAYER : CONFIG.COLORS.WALL_BORDER;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(this.helpBtn.x + 0.5, this.helpBtn.y + 0.5, this.helpBtn.w - 1, this.helpBtn.h - 1);
+      ctx.textAlign = "center";
+      ctx.font = "bold 12px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      ctx.fillText("HOW TO PLAY (H)", this.helpBtn.x + this.helpBtn.w / 2, this.helpBtn.y + this.helpBtn.h / 2);
+
+      if (this.showHelp) {
+        ctx.fillStyle = "rgba(7, 11, 22, 0.94)";
+        ctx.fillRect(CONFIG.WIDTH / 2 - 220, CONFIG.HEIGHT / 2 - 120, 440, 240);
+        ctx.strokeStyle = CONFIG.COLORS.PLAYER;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(CONFIG.WIDTH / 2 - 220, CONFIG.HEIGHT / 2 - 120, 440, 240);
+
+        ctx.textAlign = "center";
+        ctx.font = "bold 24px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = CONFIG.COLORS.PLAYER;
+        ctx.fillText("HOW TO PLAY", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 80);
+
+        ctx.font = "500 16px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = CONFIG.COLORS.TEXT;
+        ctx.fillText("Click a router to switch its link", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 34);
+        ctx.fillText("P  —  Pause / Resume", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 2);
+        ctx.fillText("R  —  Restart Level", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 34);
+        ctx.fillText("M  —  Mute / Unmute Audio", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 66);
+
+        ctx.font = "600 12px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
+        ctx.fillText("Click anywhere or press H / Esc to close", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 98);
       }
     }
 
