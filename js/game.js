@@ -735,11 +735,11 @@
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
       this.drawGrid(ctx);
+      this.drawLevel(ctx);
       this.drawNetwork(ctx);
       for (let i = 0; i < this.linkPackets.length; i++) {
         this.linkPackets[i].draw(ctx);
       }
-      this.drawLevel(ctx);
 
       if (this.state !== CONFIG.STATES.MENU) {
         this.player.draw(ctx, this.time);
