@@ -155,6 +155,7 @@
           this.startNewGame();
         } else {
           this.resets += 1;
+          this.timeLeft = CONFIG.TIME_LIMIT;
           this.loadLevel(this.levelIndex);
         }
         this.input.clearFrame();
@@ -520,18 +521,18 @@
       if (this.state === CONFIG.STATES.MENU) {
         this.drawTitleOverlay(ctx);
       } else if (this.state === CONFIG.STATES.PAUSED) {
-        this.drawCenterOverlay(ctx, "PAUSED", "Press P to resume");
+        this.drawCenterOverlay(ctx, "PAUSED", "Press P to resume  |  Press R to reset");
       } else if (this.state === CONFIG.STATES.WIN) {
         this.drawCenterOverlay(
           ctx,
           "YOU WIN",
-          "Time: " + this.runTime.toFixed(1) + "s  |  Resets: " + this.resets + "  |  Press Enter to restart"
+          "Score: " + this.score + "/" + CONFIG.DELIVERY_TARGET + "  |  Drops: " + this.drops + "  |  Enter / R to restart"
         );
       } else if (this.state === CONFIG.STATES.LOSE) {
         this.drawCenterOverlay(
           ctx,
           "GAME OVER",
-          "Reached Level " + (this.levelIndex + 1) + "  |  Press Enter to restart"
+          "Score: " + this.score + "/" + CONFIG.DELIVERY_TARGET + "  |  Drops: " + this.drops + "/" + CONFIG.DROP_LIMIT + "  |  Enter / R to restart"
         );
       }
 
