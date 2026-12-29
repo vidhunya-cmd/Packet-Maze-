@@ -21,6 +21,9 @@
     MAX_PACKET_HOPS: 20,
     LINK_CAPACITY: 2,
     LINK_QUEUE_MAX: 3,
+    DELIVERY_TARGET: 10,
+    DROP_LIMIT: 5,
+    TIME_LIMIT: 90,
 
     STATES: {
       MENU: "MENU",

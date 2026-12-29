@@ -21,6 +21,7 @@
       this.resets = 0;
       this.score = 0;
       this.drops = 0;
+      this.timeLeft = CONFIG.TIME_LIMIT;
       this.lives = CONFIG.MAX_LIVES;
       this.shakeTime = 0;
       this.pauseBtn = { x: CONFIG.WIDTH - 134, y: 6, w: 34, h: 28 };
@@ -108,6 +109,7 @@
       this.resets = 0;
       this.score = 0;
       this.drops = 0;
+      this.timeLeft = CONFIG.TIME_LIMIT;
       this.lives = CONFIG.MAX_LIVES;
       this.loadLevel(0);
     }
@@ -183,7 +185,18 @@
 
       // PLAYING
       this.runTime += dt;
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
       this.updateLinkPackets(dt);
+      if (this.score >= CONFIG.DELIVERY_TARGET) {
+        this.state = CONFIG.STATES.WIN;
+        this.input.clearFrame();
+        return;
+      }
+      if (this.drops >= CONFIG.DROP_LIMIT || this.timeLeft <= 0) {
+        this.state = CONFIG.STATES.LOSE;
+        this.input.clearFrame();
+        return;
+      }
       this.updatePlayer(dt);
       this.updateDrones(dt);
       this.checkPickups();
@@ -757,8 +770,8 @@
       ctx.fillStyle = CONFIG.COLORS.TEXT;
       let text = "LVL " + (this.levelIndex + 1) + "/" + LEVEL_COUNT;
       text += "   LIVES " + this.lives;
-      text += "   SCORE " + this.score;
-      text += "   DROPS " + this.drops;
+      text += "   SCORE " + this.score + "/" + CONFIG.DELIVERY_TARGET;
+      text += "   DROPS " + this.drops + "/" + CONFIG.DROP_LIMIT;
       text += "   SHARDS " + shardsGot + "/" + shardsAll;
       if (keysAll > 0) {
         text += "   KEYS " + keysGot + "/" + keysAll;
@@ -768,8 +781,8 @@
       ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
       ctx.fillRect(CONFIG.WIDTH - 220, 6, 78, 28);
       ctx.textAlign = "right";
-      ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
-      ctx.fillText(this.runTime.toFixed(1) + "s", CONFIG.WIDTH - 150, 20);
+      ctx.fillStyle = this.timeLeft <= 15 ? CONFIG.COLORS.LINK_RED : CONFIG.COLORS.TEXT_MUTED;
+      ctx.fillText(this.timeLeft.toFixed(1) + "s", CONFIG.WIDTH - 150, 20);
 
       // Clickable P (Pause) button
       const pHover = this.isPointInRect(this.input.mouseX, this.input.mouseY, this.pauseBtn);
