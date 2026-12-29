@@ -18,6 +18,8 @@
       this.time = 0;
       this.runTime = 0;
       this.resets = 0;
+      this.score = 0;
+      this.drops = 0;
       this.lives = CONFIG.MAX_LIVES;
       this.shakeTime = 0;
       this.pauseBtn = { x: CONFIG.WIDTH - 134, y: 6, w: 34, h: 28 };
@@ -102,6 +104,8 @@
       this.state = CONFIG.STATES.PLAYING;
       this.runTime = 0;
       this.resets = 0;
+      this.score = 0;
+      this.drops = 0;
       this.lives = CONFIG.MAX_LIVES;
       this.loadLevel(0);
     }
@@ -353,8 +357,22 @@
         if (pkt.done) {
           const nextHops = pkt.hops + 1;
           const node = pkt.targetId ? nodeMap[pkt.targetId] : null;
-          if (nextHops >= pkt.maxHops || !node || node.type !== "router" || !node.outLinks || node.outLinks.length === 0) {
+          if (node && node.type === "destination") {
+            if (this.state === CONFIG.STATES.PLAYING) {
+              if (pkt.color === node.color) {
+                this.score += 1;
+                this.spawnBurst(node.x, node.y, node.color, 12);
+              } else {
+                this.drops += 1;
+                this.spawnBurst(node.x, node.y, CONFIG.COLORS.DRONE, 10);
+              }
+            }
+            this.linkPackets.splice(i, 1);
+          } else if (nextHops >= pkt.maxHops || !node || node.type !== "router" || !node.outLinks || node.outLinks.length === 0) {
             if (nextHops >= pkt.maxHops) {
+              if (this.state === CONFIG.STATES.PLAYING) {
+                this.drops += 1;
+              }
               this.spawnBurst(pkt.x, pkt.y, pkt.color, 6);
             }
             this.linkPackets.splice(i, 1);
@@ -640,13 +658,15 @@
       const keysAll = this.level.keys.length;
 
       ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
-      ctx.fillRect(10, 6, 440, 28);
+      ctx.fillRect(10, 6, 560, 28);
       ctx.font = "bold 14px 'Segoe UI', Tahoma, sans-serif";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillStyle = CONFIG.COLORS.TEXT;
       let text = "LVL " + (this.levelIndex + 1) + "/" + LEVEL_COUNT;
       text += "   LIVES " + this.lives;
+      text += "   SCORE " + this.score;
+      text += "   DROPS " + this.drops;
       text += "   SHARDS " + shardsGot + "/" + shardsAll;
       if (keysAll > 0) {
         text += "   KEYS " + keysGot + "/" + keysAll;
