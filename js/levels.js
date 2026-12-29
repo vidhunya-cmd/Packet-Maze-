@@ -115,55 +115,55 @@
 
   const LEVEL_META = [
     {
-      spawnInterval: 2.2,
-      packetSpeed: 110,
-      deliveryTarget: 8,
-      dropLimit: 5,
-      timeLimit: 90,
-      hint: "Click routers to switch arrows. Match packet colour to destination!"
+      spawnInterval: 3.0,
+      packetSpeed: 85,
+      deliveryTarget: 4,
+      dropLimit: 12,
+      timeLimit: 180,
+      hint: "Easy start! Click routers to switch arrows. Match packet colour to destination!"
     },
     {
-      spawnInterval: 1.7,
-      packetSpeed: 125,
-      linkCapacity: 1,
+      spawnInterval: 2.6,
+      packetSpeed: 90,
+      linkCapacity: 3,
       hasVirus: true,
-      deliveryTarget: 10,
-      dropLimit: 5,
-      timeLimit: 90,
-      hint: "VIRUS ALERT: One link is slowed! Watch link capacity."
+      deliveryTarget: 6,
+      dropLimit: 12,
+      timeLimit: 180,
+      hint: "VIRUS slows one link. Plenty of time and capacity — relax and route!"
     },
     {
-      spawnInterval: 1.25,
-      packetSpeed: 150,
+      spawnInterval: 2.0,
+      packetSpeed: 105,
       colours: 3,
       hasOfflineLinks: true,
-      deliveryTarget: 12,
-      dropLimit: 5,
-      timeLimit: 90,
+      deliveryTarget: 8,
+      dropLimit: 12,
+      timeLimit: 150,
       hint: "3 colours! Watch for WARNING -> OFFLINE links."
     },
     {
-      spawnInterval: 1.2,
-      packetSpeed: 145,
+      spawnInterval: 1.8,
+      packetSpeed: 110,
       hasFirewall: true,
       hasPriority: true,
-      deliveryTarget: 14,
-      dropLimit: 5,
-      timeLimit: 90,
+      deliveryTarget: 10,
+      dropLimit: 12,
+      timeLimit: 150,
       hint: "Firewall nodes open & close. Priority packets score +2!"
     },
     {
-      spawnInterval: 1.0,
-      packetSpeed: 155,
+      spawnInterval: 1.6,
+      packetSpeed: 115,
       colours: 4,
       hasBursts: true,
       hasVirus: true,
       hasOfflineLinks: true,
       hasFirewall: true,
       hasPriority: true,
-      deliveryTarget: 16,
-      dropLimit: 5,
-      timeLimit: 90,
+      deliveryTarget: 12,
+      dropLimit: 12,
+      timeLimit: 150,
       hint: "FINAL: 4 colours, bursts, virus, offline links & firewalls!"
     }
   ];
