@@ -762,21 +762,51 @@
       const keysGot = this.level.keys.filter((k) => k.collected).length;
       const keysAll = this.level.keys.length;
 
-      ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
-      ctx.fillRect(10, 6, 560, 28);
-      ctx.font = "bold 14px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = "rgba(7, 11, 22, 0.78)";
+      ctx.fillRect(10, 6, 710, 28);
+      ctx.font = "bold 13px 'Segoe UI', Tahoma, sans-serif";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillStyle = CONFIG.COLORS.TEXT;
       let text = "LVL " + (this.levelIndex + 1) + "/" + LEVEL_COUNT;
-      text += "   LIVES " + this.lives;
-      text += "   SCORE " + this.score + "/" + CONFIG.DELIVERY_TARGET;
-      text += "   DROPS " + this.drops + "/" + CONFIG.DROP_LIMIT;
-      text += "   SHARDS " + shardsGot + "/" + shardsAll;
+      text += "  |  SCORE " + this.score;
+      text += "  |  DEL " + this.score;
+      text += "  |  TGT " + CONFIG.DELIVERY_TARGET;
+      text += "  |  DROPS " + this.drops + "/" + CONFIG.DROP_LIMIT;
+      text += "  |  LIVES " + this.lives;
+      text += "  |  SHARDS " + shardsGot + "/" + shardsAll;
       if (keysAll > 0) {
-        text += "   KEYS " + keysGot + "/" + keysAll;
+        text += "  |  KEYS " + keysGot + "/" + keysAll;
       }
-      ctx.fillText(text, 20, 20);
+      ctx.fillText(text, 18, 20);
+
+      // Congestion warning if any link is full or has queued packets
+      let congested = false;
+      const links = this.level.links || [];
+      for (let i = 0; i < links.length; i++) {
+        const linkKey = this.getLinkKey(links[i].from, links[i].to);
+        const active = this.countActiveOnLink(linkKey);
+        const queued = this.linkQueues[linkKey] ? this.linkQueues[linkKey].length : 0;
+        if (active >= CONFIG.LINK_CAPACITY || queued > 0) {
+          congested = true;
+          break;
+        }
+      }
+      if (congested) {
+        const pulse = 0.65 + Math.sin(this.time * 8) * 0.35;
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = "rgba(255, 61, 90, 0.22)";
+        ctx.fillRect(10, 40, 154, 24);
+        ctx.strokeStyle = CONFIG.COLORS.LINK_RED;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(10.5, 40.5, 153, 23);
+        ctx.font = "bold 12px 'Segoe UI', Tahoma, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = CONFIG.COLORS.LINK_RED;
+        ctx.fillText("⚠ CONGESTION", 87, 52);
+        ctx.restore();
+      }
 
       ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
       ctx.fillRect(CONFIG.WIDTH - 220, 6, 78, 28);
