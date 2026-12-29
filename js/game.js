@@ -289,7 +289,7 @@
             }
           }
         }
-        if (this.input.isDown("Enter")) {
+        if (this.input.consume("Enter")) {
           this.startNewGame(0);
         }
         this.input.clearFrame();

@@ -2,10 +2,14 @@
   "use strict";
 
   window.addEventListener("DOMContentLoaded", function () {
+    if (window.__PM_LOOP_RUNNING) {
+      return;
+    }
     const canvas = document.getElementById("gameCanvas");
     if (!canvas) {
       return;
     }
+    window.__PM_LOOP_RUNNING = true;
 
     const game = new window.PM.Game(canvas);
     let lastTime = performance.now();

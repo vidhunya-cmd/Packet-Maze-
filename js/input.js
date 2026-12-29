@@ -34,6 +34,15 @@
 
       this._onBlur = () => {
         this.keys.clear();
+        this.justPressed.clear();
+        this.clicked = false;
+        this.clickPos = null;
+      };
+
+      this._onVisibilityChange = () => {
+        if (document.hidden) {
+          this._onBlur();
+        }
       };
 
       this._toCanvasCoords = (e) => {
@@ -66,6 +75,7 @@
       window.addEventListener("keydown", this._onKeyDown, { passive: false });
       window.addEventListener("keyup", this._onKeyUp);
       window.addEventListener("blur", this._onBlur);
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
       if (this.canvas) {
         this.canvas.addEventListener("mousemove", this._onMouseMove);
         this.canvas.addEventListener("click", this._onClick);
