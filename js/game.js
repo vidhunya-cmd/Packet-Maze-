@@ -14,6 +14,7 @@
       this.player = new PacketPlayer(60, 60);
       this.particles = [];
       this.linkPackets = [];
+      this.linkQueues = {};
       this.packetSpawnTimer = 0;
       this.time = 0;
       this.runTime = 0;
@@ -33,6 +34,7 @@
       this.player.reset(this.level.start.x, this.level.start.y);
       this.particles = [];
       this.linkPackets = [];
+      this.linkQueues = {};
       this.packetSpawnTimer = 0;
       this.shakeTime = 0;
     }
@@ -314,6 +316,92 @@
       }
     }
 
+    getLinkKey(fromId, toId) {
+      return fromId + "->" + toId;
+    }
+
+    countActiveOnLink(linkKey) {
+      let count = 0;
+      for (let i = 0; i < this.linkPackets.length; i++) {
+        if (this.linkPackets[i].linkKey === linkKey) {
+          count += 1;
+        }
+      }
+      return count;
+    }
+
+    tryEnqueueOrSend(fromNode, toNode, color, speed, hops, maxHops) {
+      const linkKey = this.getLinkKey(fromNode.id, toNode.id);
+      const active = this.countActiveOnLink(linkKey);
+      if (active < CONFIG.LINK_CAPACITY) {
+        this.linkPackets.push(
+          new LinkPacket(
+            fromNode.x,
+            fromNode.y,
+            toNode.x,
+            toNode.y,
+            color,
+            speed,
+            toNode.id,
+            hops,
+            maxHops,
+            linkKey
+          )
+        );
+        return true;
+      }
+
+      if (!this.linkQueues[linkKey]) {
+        this.linkQueues[linkKey] = [];
+      }
+      const q = this.linkQueues[linkKey];
+      if (q.length < CONFIG.LINK_QUEUE_MAX) {
+        q.push({
+          ax: fromNode.x,
+          ay: fromNode.y,
+          bx: toNode.x,
+          by: toNode.y,
+          color,
+          speed,
+          targetId: toNode.id,
+          hops,
+          maxHops,
+          linkKey
+        });
+        return true;
+      }
+
+      // Queue is full: drop packet
+      if (this.state === CONFIG.STATES.PLAYING) {
+        this.drops += 1;
+      }
+      this.spawnBurst(fromNode.x, fromNode.y, CONFIG.COLORS.LINK_RED, 8);
+      return false;
+    }
+
+    drainLinkQueue(linkKey) {
+      if (!linkKey) return;
+      const q = this.linkQueues[linkKey];
+      if (!q || q.length === 0) return;
+      if (this.countActiveOnLink(linkKey) < CONFIG.LINK_CAPACITY) {
+        const item = q.shift();
+        this.linkPackets.push(
+          new LinkPacket(
+            item.ax,
+            item.ay,
+            item.bx,
+            item.by,
+            item.color,
+            item.speed,
+            item.targetId,
+            item.hops,
+            item.maxHops,
+            item.linkKey
+          )
+        );
+      }
+    }
+
     updateLinkPackets(dt) {
       const nodes = this.level.nodes || [];
       const links = this.level.links || [];
@@ -334,19 +422,7 @@
           const target = nodeMap[firstLink.to];
           if (target) {
             const color = palette[Math.floor(this.time * 2) % palette.length];
-            this.linkPackets.push(
-              new LinkPacket(
-                src.x,
-                src.y,
-                target.x,
-                target.y,
-                color,
-                CONFIG.NET_PACKET_SPEED,
-                target.id,
-                0,
-                CONFIG.MAX_PACKET_HOPS
-              )
-            );
+            this.tryEnqueueOrSend(src, target, color, CONFIG.NET_PACKET_SPEED, 0, CONFIG.MAX_PACKET_HOPS);
           }
         }
       }
@@ -355,8 +431,11 @@
         const pkt = this.linkPackets[i];
         pkt.update(dt);
         if (pkt.done) {
+          const finishedKey = pkt.linkKey;
           const nextHops = pkt.hops + 1;
           const node = pkt.targetId ? nodeMap[pkt.targetId] : null;
+          this.linkPackets.splice(i, 1);
+
           if (node && node.type === "destination") {
             if (this.state === CONFIG.STATES.PLAYING) {
               if (pkt.color === node.color) {
@@ -367,7 +446,6 @@
                 this.spawnBurst(node.x, node.y, CONFIG.COLORS.DRONE, 10);
               }
             }
-            this.linkPackets.splice(i, 1);
           } else if (nextHops >= pkt.maxHops || !node || node.type !== "router" || !node.outLinks || node.outLinks.length === 0) {
             if (nextHops >= pkt.maxHops) {
               if (this.state === CONFIG.STATES.PLAYING) {
@@ -375,26 +453,15 @@
               }
               this.spawnBurst(pkt.x, pkt.y, pkt.color, 6);
             }
-            this.linkPackets.splice(i, 1);
           } else {
             const nextId = node.outLinks[node.outIndex % node.outLinks.length];
             const nextNode = nodeMap[nextId];
-            if (!nextNode) {
-              this.linkPackets.splice(i, 1);
-            } else {
-              this.linkPackets[i] = new LinkPacket(
-                node.x,
-                node.y,
-                nextNode.x,
-                nextNode.y,
-                pkt.color,
-                pkt.speed,
-                nextNode.id,
-                nextHops,
-                pkt.maxHops
-              );
+            if (nextNode) {
+              this.tryEnqueueOrSend(node, nextNode, pkt.color, pkt.speed, nextHops, pkt.maxHops);
             }
           }
+
+          this.drainLinkQueue(finishedKey);
         }
       }
     }
@@ -482,9 +549,9 @@
         nodeMap[nodes[i].id] = nodes[i];
       }
 
-      // Draw links between nodes
+      // Draw links between nodes with capacity color (green / yellow / red)
       ctx.save();
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       ctx.setLineDash([6, 6]);
       ctx.lineDashOffset = -this.time * 24;
       for (let i = 0; i < links.length; i++) {
@@ -492,12 +559,37 @@
         const a = nodeMap[l.from];
         const b = nodeMap[l.to];
         if (!a || !b) continue;
-        ctx.strokeStyle = l.color || CONFIG.COLORS.LINK;
-        ctx.globalAlpha = 0.55;
+        const linkKey = this.getLinkKey(l.from, l.to);
+        const active = this.countActiveOnLink(linkKey);
+        const queued = this.linkQueues[linkKey] ? this.linkQueues[linkKey].length : 0;
+        const ratio = active / CONFIG.LINK_CAPACITY;
+        let strokeColor = CONFIG.COLORS.LINK_GREEN;
+        if (ratio >= 1 || queued > 0) {
+          strokeColor = CONFIG.COLORS.LINK_RED;
+        } else if (ratio >= 0.5) {
+          strokeColor = CONFIG.COLORS.LINK_YELLOW;
+        }
+        ctx.strokeStyle = strokeColor;
+        ctx.globalAlpha = 0.7;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
+
+        if (queued > 0) {
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = "#0b1020";
+          ctx.fillRect(mx - 14, my - 9, 28, 18);
+          ctx.font = "bold 11px 'Segoe UI', Tahoma, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = CONFIG.COLORS.LINK_RED;
+          ctx.fillText("+" + queued, mx, my);
+          ctx.setLineDash([6, 6]);
+        }
       }
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;

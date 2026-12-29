@@ -19,6 +19,8 @@
     NET_PACKET_INTERVAL: 1.4,
     NET_PACKET_SPEED: 130,
     MAX_PACKET_HOPS: 20,
+    LINK_CAPACITY: 2,
+    LINK_QUEUE_MAX: 3,
 
     STATES: {
       MENU: "MENU",
@@ -49,6 +51,9 @@
       TEXT: "#e2f1ff",
       TEXT_MUTED: "#7ea1c4",
       LINK: "#1f4e7a",
+      LINK_GREEN: "#00e676",
+      LINK_YELLOW: "#ffca28",
+      LINK_RED: "#ff3d5a",
       ROUTER: "#38bdf8",
       DEST_COLORS: ["#00e676", "#ffca28", "#d500f9", "#ff7043"]
     }
