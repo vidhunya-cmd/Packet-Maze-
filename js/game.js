@@ -428,7 +428,9 @@
 
       this.packetSpawnTimer -= dt;
       if (this.packetSpawnTimer <= 0) {
-        this.packetSpawnTimer = CONFIG.NET_PACKET_INTERVAL;
+        const meta = this.level.meta || {};
+        this.packetSpawnTimer = meta.spawnInterval || CONFIG.NET_PACKET_INTERVAL;
+        const speed = meta.packetSpeed || CONFIG.NET_PACKET_SPEED;
         const palette = CONFIG.COLORS.DEST_COLORS;
         const src = nodeMap["src"];
         if (src) {
@@ -436,7 +438,7 @@
           const target = nodeMap[firstLink.to];
           if (target) {
             const color = palette[Math.floor(this.time * 2) % palette.length];
-            this.tryEnqueueOrSend(src, target, color, CONFIG.NET_PACKET_SPEED, 0, CONFIG.MAX_PACKET_HOPS);
+            this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS);
           }
         }
       }
@@ -836,6 +838,17 @@
       ctx.textAlign = "center";
       ctx.fillStyle = CONFIG.COLORS.TEXT;
       ctx.fillText("RESTART", this.restartBtn.x + this.restartBtn.w / 2, this.restartBtn.y + this.restartBtn.h / 2);
+
+      // Level hint (e.g., Level 1 onboarding)
+      const hint = this.level.meta && this.level.meta.hint;
+      if (hint) {
+        ctx.fillStyle = "rgba(7, 11, 22, 0.78)";
+        ctx.fillRect(CONFIG.WIDTH / 2 - 260, CONFIG.HEIGHT - 32, 520, 24);
+        ctx.font = "600 12px 'Segoe UI', Tahoma, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = CONFIG.COLORS.PLAYER;
+        ctx.fillText(hint, CONFIG.WIDTH / 2, CONFIG.HEIGHT - 20);
+      }
     }
 
     drawTitleOverlay(ctx) {

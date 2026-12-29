@@ -113,8 +113,52 @@
     ]
   ];
 
+  const LEVEL_META = [
+    {
+      spawnInterval: 2.2,
+      packetSpeed: 110,
+      deliveryTarget: 8,
+      dropLimit: 5,
+      timeLimit: 90,
+      hint: "Click routers to switch arrows. Match packet colour to destination!"
+    },
+    {
+      spawnInterval: 1.7,
+      packetSpeed: 125,
+      deliveryTarget: 10,
+      dropLimit: 5,
+      timeLimit: 90,
+      hint: ""
+    },
+    {
+      spawnInterval: 1.4,
+      packetSpeed: 135,
+      deliveryTarget: 12,
+      dropLimit: 5,
+      timeLimit: 90,
+      hint: ""
+    },
+    {
+      spawnInterval: 1.2,
+      packetSpeed: 145,
+      deliveryTarget: 14,
+      dropLimit: 5,
+      timeLimit: 90,
+      hint: ""
+    },
+    {
+      spawnInterval: 1.0,
+      packetSpeed: 155,
+      deliveryTarget: 16,
+      dropLimit: 5,
+      timeLimit: 90,
+      hint: ""
+    }
+  ];
+
   function parseLevel(index) {
     const safeIndex = Math.max(0, Math.min(RAW_LEVELS.length - 1, index));
+    const meta = LEVEL_META[safeIndex] || LEVEL_META[0];
     const rows = RAW_LEVELS[safeIndex];
     const T = CONFIG.TILE;
 
@@ -185,6 +229,18 @@
       label: "DST"
     });
 
+    // Level 1: 1 source, 2 coloured destinations
+    if (safeIndex === 0) {
+      nodes.push({
+        id: "dst_2",
+        type: "destination",
+        x: CONFIG.TILE * 22.5,
+        y: CONFIG.TILE * 2.5,
+        color: CONFIG.COLORS.DEST_COLORS[1],
+        label: "DST2"
+      });
+    }
+
     const routerIds = [];
     for (let i = 0; i < teleporters.length; i++) {
       const id = "rtr_tp_" + i;
@@ -214,6 +270,9 @@
 
     if (routerIds.length === 0) {
       links.push({ from: "src", to: "dst", color: CONFIG.COLORS.LINK });
+      if (safeIndex === 0) {
+        links.push({ from: "src", to: "dst_2", color: CONFIG.COLORS.DEST_COLORS[1] });
+      }
     } else {
       links.push({ from: "src", to: routerIds[0], color: CONFIG.COLORS.LINK });
       for (let i = 0; i < routerIds.length - 1; i++) {
@@ -252,7 +311,8 @@
       teleporters,
       drones,
       nodes,
-      links
+      links,
+      meta
     };
   }
 
