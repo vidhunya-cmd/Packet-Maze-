@@ -1,0 +1,510 @@
+(function (window) {
+  "use strict";
+
+  const { CONFIG, InputHandler, PacketPlayer, Particle, parseLevel, LEVEL_COUNT } = window.PM;
+
+  class Game {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.input = new InputHandler(canvas);
+      this.state = CONFIG.STATES.MENU;
+      this.levelIndex = 0;
+      this.level = null;
+      this.player = new PacketPlayer(60, 60);
+      this.particles = [];
+      this.time = 0;
+      this.runTime = 0;
+      this.resets = 0;
+      this.lives = CONFIG.MAX_LIVES;
+      this.shakeTime = 0;
+      this.loadLevel(0);
+    }
+
+    loadLevel(index) {
+      this.levelIndex = index;
+      this.level = parseLevel(index);
+      this.player.reset(this.level.start.x, this.level.start.y);
+      this.particles = [];
+      this.shakeTime = 0;
+    }
+
+    spawnBurst(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 40 + Math.random() * 110;
+        this.particles.push(
+          new Particle(
+            x,
+            y,
+            Math.cos(angle) * speed,
+            Math.sin(angle) * speed,
+            color,
+            0.35 + Math.random() * 0.25,
+            3 + Math.random() * 2
+          )
+        );
+      }
+    }
+
+    isSolidTile(col, row) {
+      if (col < 0 || col >= CONFIG.COLS || row < 0 || row >= CONFIG.ROWS) {
+        return true;
+      }
+      if (this.level.grid[row][col] === "#") {
+        return true;
+      }
+      for (let i = 0; i < this.level.gates.length; i++) {
+        const g = this.level.gates[i];
+        if (!g.open && g.col === col && g.row === row) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    collidesWithWorld(x, y, radius) {
+      const T = CONFIG.TILE;
+      const minCol = Math.floor((x - radius) / T);
+      const maxCol = Math.floor((x + radius) / T);
+      const minRow = Math.floor((y - radius) / T);
+      const maxRow = Math.floor((y + radius) / T);
+
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          if (this.isSolidTile(c, r)) {
+            const rx = c * T;
+            const ry = r * T;
+            const closestX = Math.max(rx, Math.min(x, rx + T));
+            const closestY = Math.max(ry, Math.min(y, ry + T));
+            const dx = x - closestX;
+            const dy = y - closestY;
+            if (dx * dx + dy * dy < radius * radius) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    startNewGame() {
+      this.state = CONFIG.STATES.PLAYING;
+      this.runTime = 0;
+      this.resets = 0;
+      this.lives = CONFIG.MAX_LIVES;
+      this.loadLevel(0);
+    }
+
+    update(dt) {
+      this.time += dt;
+
+      if (this.shakeTime > 0) {
+        this.shakeTime = Math.max(0, this.shakeTime - dt);
+      }
+
+      // State transitions
+      if (this.state === CONFIG.STATES.MENU) {
+        if (this.input.consume("Enter") || this.input.consumeClick()) {
+          this.startNewGame();
+        }
+        this.input.clearFrame();
+        return;
+      }
+
+      if (this.state === CONFIG.STATES.WIN || this.state === CONFIG.STATES.LOSE) {
+        this.updateParticles(dt);
+        if (this.input.consume("Enter") || this.input.consumeClick()) {
+          this.startNewGame();
+        }
+        this.input.clearFrame();
+        return;
+      }
+
+      if (this.input.consume("KeyP")) {
+        this.state = this.state === CONFIG.STATES.PAUSED ? CONFIG.STATES.PLAYING : CONFIG.STATES.PAUSED;
+        this.input.clearFrame();
+        return;
+      }
+
+      if (this.state === CONFIG.STATES.PAUSED) {
+        this.input.clearFrame();
+        return;
+      }
+
+      if (this.input.consume("KeyR")) {
+        this.resets += 1;
+        this.loadLevel(this.levelIndex);
+        this.input.clearFrame();
+        return;
+      }
+
+      // PLAYING
+      this.runTime += dt;
+      this.updatePlayer(dt);
+      this.updateDrones(dt);
+      this.checkPickups();
+      this.checkTeleporters();
+      this.checkExit();
+      this.updateParticles(dt);
+      this.input.clearFrame();
+    }
+
+    updatePlayer(dt) {
+      const move = this.input.getMoveVector();
+      const stepX = move.dx * this.player.speed * dt;
+      const stepY = move.dy * this.player.speed * dt;
+
+      if (stepX !== 0 && !this.collidesWithWorld(this.player.x + stepX, this.player.y, this.player.radius)) {
+        this.player.x += stepX;
+      }
+      if (stepY !== 0 && !this.collidesWithWorld(this.player.x, this.player.y + stepY, this.player.radius)) {
+        this.player.y += stepY;
+      }
+
+      this.player.updateTrail(dt);
+    }
+
+    updateDrones(dt) {
+      const blocked = (nx, ny, r) => this.collidesWithWorld(nx, ny, r);
+      for (let i = 0; i < this.level.drones.length; i++) {
+        const d = this.level.drones[i];
+        d.update(dt, blocked);
+
+        const dx = this.player.x - d.x;
+        const dy = this.player.y - d.y;
+        const minDist = this.player.radius + d.radius - 3;
+        if (dx * dx + dy * dy < minDist * minDist) {
+          this.resets += 1;
+          this.lives -= 1;
+          this.shakeTime = 0.25;
+          this.spawnBurst(this.player.x, this.player.y, CONFIG.COLORS.DRONE, 18);
+          if (this.lives <= 0) {
+            this.state = CONFIG.STATES.LOSE;
+          } else {
+            this.player.reset(this.level.start.x, this.level.start.y);
+            for (let j = 0; j < this.level.drones.length; j++) {
+              this.level.drones[j].reset();
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    checkPickups() {
+      // Shards
+      for (let i = 0; i < this.level.shards.length; i++) {
+        const s = this.level.shards[i];
+        if (!s.collected) {
+          const dx = this.player.x - s.x;
+          const dy = this.player.y - s.y;
+          if (dx * dx + dy * dy < (this.player.radius + 10) * (this.player.radius + 10)) {
+            s.collected = true;
+            this.spawnBurst(s.x, s.y, CONFIG.COLORS.SHARD, 12);
+          }
+        }
+      }
+
+      // Keys
+      let anyKeyPicked = false;
+      for (let i = 0; i < this.level.keys.length; i++) {
+        const k = this.level.keys[i];
+        if (!k.collected) {
+          const dx = this.player.x - k.x;
+          const dy = this.player.y - k.y;
+          if (dx * dx + dy * dy < (this.player.radius + 12) * (this.player.radius + 12)) {
+            k.collected = true;
+            anyKeyPicked = true;
+            this.spawnBurst(k.x, k.y, CONFIG.COLORS.KEY, 16);
+          }
+        }
+      }
+
+      if (anyKeyPicked) {
+        const allKeys = this.level.keys.every((k) => k.collected);
+        if (allKeys) {
+          for (let i = 0; i < this.level.gates.length; i++) {
+            const g = this.level.gates[i];
+            g.open = true;
+            this.spawnBurst(
+              g.col * CONFIG.TILE + CONFIG.TILE / 2,
+              g.row * CONFIG.TILE + CONFIG.TILE / 2,
+              CONFIG.COLORS.GATE_BORDER,
+              14
+            );
+          }
+        }
+      }
+    }
+
+    checkTeleporters() {
+      if (this.player.teleportCooldown > 0 || this.level.teleporters.length < 2) {
+        return;
+      }
+      for (let i = 0; i < this.level.teleporters.length; i++) {
+        const tp = this.level.teleporters[i];
+        const dx = this.player.x - tp.x;
+        const dy = this.player.y - tp.y;
+        if (dx * dx + dy * dy < 16 * 16) {
+          const dest = this.level.teleporters[(i + 1) % this.level.teleporters.length];
+          this.spawnBurst(tp.x, tp.y, CONFIG.COLORS.TELEPORT, 14);
+          this.player.x = dest.x;
+          this.player.y = dest.y;
+          this.player.trail = [];
+          this.player.teleportCooldown = CONFIG.TELEPORT_COOLDOWN;
+          this.spawnBurst(dest.x, dest.y, CONFIG.COLORS.TELEPORT, 14);
+          break;
+        }
+      }
+    }
+
+    checkExit() {
+      const dx = this.player.x - this.level.exit.x;
+      const dy = this.player.y - this.level.exit.y;
+      if (dx * dx + dy * dy < 20 * 20) {
+        this.spawnBurst(this.level.exit.x, this.level.exit.y, CONFIG.COLORS.EXIT, 26);
+        if (this.levelIndex + 1 >= LEVEL_COUNT) {
+          this.state = CONFIG.STATES.WIN;
+        } else {
+          this.loadLevel(this.levelIndex + 1);
+          this.state = CONFIG.STATES.PLAYING;
+        }
+      }
+    }
+
+    updateParticles(dt) {
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        p.update(dt);
+        if (p.life <= 0) {
+          this.particles.splice(i, 1);
+        }
+      }
+    }
+
+    render() {
+      const ctx = this.ctx;
+      ctx.save();
+
+      if (this.shakeTime > 0) {
+        const mag = 6 * (this.shakeTime / 0.25);
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
+
+      // Background
+      ctx.fillStyle = CONFIG.COLORS.BG;
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      this.drawGrid(ctx);
+      this.drawLevel(ctx);
+
+      if (this.state !== CONFIG.STATES.MENU) {
+        this.player.draw(ctx, this.time);
+        for (let i = 0; i < this.particles.length; i++) {
+          this.particles[i].draw(ctx);
+        }
+        this.drawHUD(ctx);
+      }
+
+      if (this.state === CONFIG.STATES.MENU) {
+        this.drawTitleOverlay(ctx);
+      } else if (this.state === CONFIG.STATES.PAUSED) {
+        this.drawCenterOverlay(ctx, "PAUSED", "Press P to resume");
+      } else if (this.state === CONFIG.STATES.WIN) {
+        this.drawCenterOverlay(
+          ctx,
+          "YOU WIN",
+          "Time: " + this.runTime.toFixed(1) + "s  |  Resets: " + this.resets + "  |  Press Enter to restart"
+        );
+      } else if (this.state === CONFIG.STATES.LOSE) {
+        this.drawCenterOverlay(
+          ctx,
+          "GAME OVER",
+          "Reached Level " + (this.levelIndex + 1) + "  |  Press Enter to restart"
+        );
+      }
+
+      ctx.restore();
+    }
+
+    drawGrid(ctx) {
+      const T = CONFIG.TILE;
+      ctx.strokeStyle = CONFIG.COLORS.GRID;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0; x <= CONFIG.WIDTH; x += T) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, CONFIG.HEIGHT);
+      }
+      for (let y = 0; y <= CONFIG.HEIGHT; y += T) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(CONFIG.WIDTH, y);
+      }
+      ctx.stroke();
+    }
+
+    drawLevel(ctx) {
+      const T = CONFIG.TILE;
+
+      // Start tile
+      ctx.fillStyle = CONFIG.COLORS.START;
+      ctx.fillRect(this.level.start.col * T + 3, this.level.start.row * T + 3, T - 6, T - 6);
+
+      // Exit tile
+      const pulse = 0.75 + Math.sin(this.time * 5) * 0.25;
+      ctx.fillStyle = CONFIG.COLORS.EXIT_DIM;
+      ctx.fillRect(this.level.exit.col * T + 2, this.level.exit.row * T + 2, T - 4, T - 4);
+      ctx.strokeStyle = CONFIG.COLORS.EXIT;
+      ctx.lineWidth = 2.5;
+      ctx.globalAlpha = pulse;
+      ctx.strokeRect(this.level.exit.col * T + 6, this.level.exit.row * T + 6, T - 12, T - 12);
+      ctx.globalAlpha = 1;
+
+      // Walls
+      for (let i = 0; i < this.level.walls.length; i++) {
+        const w = this.level.walls[i];
+        const x = w.col * T;
+        const y = w.row * T;
+        ctx.fillStyle = CONFIG.COLORS.WALL_FILL;
+        ctx.fillRect(x, y, T, T);
+        ctx.fillStyle = CONFIG.COLORS.WALL_TOP;
+        ctx.fillRect(x + 2, y + 2, T - 4, T - 8);
+        ctx.strokeStyle = CONFIG.COLORS.WALL_BORDER;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+      }
+
+      // Locked gates
+      for (let i = 0; i < this.level.gates.length; i++) {
+        const g = this.level.gates[i];
+        if (!g.open) {
+          const x = g.col * T;
+          const y = g.row * T;
+          ctx.fillStyle = CONFIG.COLORS.GATE;
+          ctx.fillRect(x + 2, y + 2, T - 4, T - 4);
+          ctx.strokeStyle = CONFIG.COLORS.GATE_BORDER;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 5, y + 5, T - 10, T - 10);
+        }
+      }
+
+      // Teleporters
+      for (let i = 0; i < this.level.teleporters.length; i++) {
+        const tp = this.level.teleporters[i];
+        ctx.save();
+        ctx.translate(tp.x, tp.y);
+        ctx.strokeStyle = CONFIG.COLORS.TELEPORT;
+        ctx.lineWidth = 2;
+        const r = 10 + Math.sin(this.time * 4 + i) * 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fillStyle = CONFIG.COLORS.TELEPORT;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Data shards
+      for (let i = 0; i < this.level.shards.length; i++) {
+        const s = this.level.shards[i];
+        if (!s.collected) {
+          ctx.save();
+          ctx.translate(s.x, s.y + Math.sin(this.time * 4 + i) * 2);
+          ctx.rotate(this.time * 2 + i);
+          ctx.fillStyle = CONFIG.COLORS.SHARD;
+          ctx.fillRect(-5, -5, 10, 10);
+          ctx.restore();
+        }
+      }
+
+      // Keys
+      for (let i = 0; i < this.level.keys.length; i++) {
+        const k = this.level.keys[i];
+        if (!k.collected) {
+          ctx.save();
+          ctx.translate(k.x, k.y + Math.sin(this.time * 3.5 + i) * 2);
+          ctx.fillStyle = CONFIG.COLORS.KEY;
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = CONFIG.COLORS.BG;
+          ctx.beginPath();
+          ctx.arc(0, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Drones
+      for (let i = 0; i < this.level.drones.length; i++) {
+        this.level.drones[i].draw(ctx, this.time);
+      }
+    }
+
+    drawHUD(ctx) {
+      const shardsGot = this.level.shards.filter((s) => s.collected).length;
+      const shardsAll = this.level.shards.length;
+      const keysGot = this.level.keys.filter((k) => k.collected).length;
+      const keysAll = this.level.keys.length;
+
+      ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
+      ctx.fillRect(10, 6, 440, 28);
+      ctx.font = "bold 14px 'Segoe UI', Tahoma, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      let text = "LVL " + (this.levelIndex + 1) + "/" + LEVEL_COUNT;
+      text += "   LIVES " + this.lives;
+      text += "   SHARDS " + shardsGot + "/" + shardsAll;
+      if (keysAll > 0) {
+        text += "   KEYS " + keysGot + "/" + keysAll;
+      }
+      ctx.fillText(text, 20, 20);
+
+      ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
+      ctx.fillRect(CONFIG.WIDTH - 190, 6, 180, 28);
+      ctx.textAlign = "right";
+      ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
+      ctx.fillText(this.runTime.toFixed(1) + "s  |  R: Reset", CONFIG.WIDTH - 20, 20);
+    }
+
+    drawTitleOverlay(ctx) {
+      ctx.fillStyle = "rgba(7, 11, 22, 0.76)";
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 64px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = CONFIG.COLORS.PLAYER;
+      ctx.fillText("PACKET - MAZE", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 20);
+
+      const blink = 0.55 + Math.sin(this.time * 4) * 0.45;
+      ctx.globalAlpha = blink;
+      ctx.font = "600 18px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      ctx.fillText("Press Enter to Start", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 46);
+      ctx.globalAlpha = 1;
+    }
+
+    drawCenterOverlay(ctx, title, subtitle) {
+      ctx.fillStyle = "rgba(7, 11, 22, 0.78)";
+      ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 46px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = CONFIG.COLORS.PLAYER;
+      ctx.fillText(title, CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 - 18);
+
+      ctx.font = "500 18px 'Segoe UI', Tahoma, sans-serif";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      ctx.fillText(subtitle, CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 34);
+    }
+  }
+
+  window.PM = window.PM || {};
+  window.PM.Game = Game;
+})(window);
