@@ -166,7 +166,7 @@
   }
 
   class LinkPacket {
-    constructor(ax, ay, bx, by, color, speed, targetId, hops, maxHops, linkKey) {
+    constructor(ax, ay, bx, by, color, speed, targetId, hops, maxHops, linkKey, priority) {
       this.ax = ax;
       this.ay = ay;
       this.bx = bx;
@@ -177,6 +177,7 @@
       this.hops = hops || 0;
       this.maxHops = maxHops || CONFIG.MAX_PACKET_HOPS;
       this.linkKey = linkKey || null;
+      this.priority = Boolean(priority);
       const dx = bx - ax;
       const dy = by - ay;
       this.length = Math.max(1, Math.hypot(dx, dy));
@@ -215,6 +216,14 @@
       ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
+
+      if (this.priority) {
+        ctx.strokeStyle = "#ffca28";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }

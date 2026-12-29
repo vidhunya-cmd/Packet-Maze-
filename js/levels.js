@@ -145,10 +145,12 @@
     {
       spawnInterval: 1.2,
       packetSpeed: 145,
+      hasFirewall: true,
+      hasPriority: true,
       deliveryTarget: 14,
       dropLimit: 5,
       timeLimit: 90,
-      hint: ""
+      hint: "Firewall nodes open & close. Priority packets score +2!"
     },
     {
       spawnInterval: 1.0,
@@ -343,6 +345,11 @@
           n.outIndex = 0;
         }
         n.outLinks = candidates;
+        if (meta.hasFirewall) {
+          n.isFirewall = true;
+          n.fwOpen = true;
+          n.fwTimer = 3.0 + (i % 2) * 1.5;
+        }
       }
     }
 

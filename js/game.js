@@ -16,6 +16,7 @@
       this.linkPackets = [];
       this.linkQueues = {};
       this.packetSpawnTimer = 0;
+      this.packetSpawnCount = 0;
       this.time = 0;
       this.runTime = 0;
       this.resets = 0;
@@ -37,6 +38,7 @@
       this.linkPackets = [];
       this.linkQueues = {};
       this.packetSpawnTimer = 0;
+      this.packetSpawnCount = 0;
       this.shakeTime = 0;
     }
 
@@ -187,6 +189,7 @@
       // PLAYING
       this.runTime += dt;
       this.timeLeft = Math.max(0, this.timeLeft - dt);
+      this.updateFirewalls(dt);
       this.updateOfflineLinks(dt);
       this.updateLinkPackets(dt);
       if (this.score >= CONFIG.DELIVERY_TARGET) {
@@ -349,7 +352,20 @@
       return count;
     }
 
-    tryEnqueueOrSend(fromNode, toNode, color, speed, hops, maxHops) {
+    updateFirewalls(dt) {
+      const nodes = (this.level && this.level.nodes) || [];
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n.isFirewall) continue;
+        n.fwTimer -= dt;
+        if (n.fwTimer <= 0) {
+          n.fwOpen = !n.fwOpen;
+          n.fwTimer = 3.5;
+        }
+      }
+    }
+
+    tryEnqueueOrSend(fromNode, toNode, color, speed, hops, maxHops, priority) {
       const linkKey = this.getLinkKey(fromNode.id, toNode.id);
       const active = this.countActiveOnLink(linkKey);
       const cap = this.getLinkCapacity();
@@ -365,7 +381,8 @@
             toNode.id,
             hops,
             maxHops,
-            linkKey
+            linkKey,
+            priority
           )
         );
         return true;
@@ -386,7 +403,8 @@
           targetId: toNode.id,
           hops,
           maxHops,
-          linkKey
+          linkKey,
+          priority
         });
         return true;
       }
@@ -416,7 +434,8 @@
             item.targetId,
             item.hops,
             item.maxHops,
-            item.linkKey
+            item.linkKey,
+            item.priority
           )
         );
       }
@@ -474,7 +493,9 @@
             ? baseSpeed * this.level.virus.factor
             : baseSpeed;
           const color = palette[(Math.floor(this.time * 2) + s) % colourCount];
-          this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS);
+          this.packetSpawnCount += 1;
+          const isPriority = Boolean(meta.hasPriority && this.packetSpawnCount % 3 === 0);
+          this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS, isPriority);
         }
       }
 
@@ -490,7 +511,7 @@
           if (node && node.type === "destination") {
             if (this.state === CONFIG.STATES.PLAYING) {
               if (pkt.color === node.color) {
-                this.score += 1;
+                this.score += pkt.priority ? 2 : 1;
                 this.spawnBurst(node.x, node.y, node.color, 12);
               } else {
                 this.drops += 1;
@@ -508,7 +529,7 @@
             const nextId = node.outLinks[node.outIndex % node.outLinks.length];
             const nextNode = nodeMap[nextId];
             if (nextNode) {
-              this.tryEnqueueOrSend(node, nextNode, pkt.color, pkt.speed, nextHops, pkt.maxHops);
+              this.tryEnqueueOrSend(node, nextNode, pkt.color, pkt.speed, nextHops, pkt.maxHops, pkt.priority);
             }
           }
 
@@ -681,8 +702,11 @@
           ctx.arc(0, 0, 15, 0, Math.PI * 2);
           ctx.stroke();
         } else if (n.type === "router") {
-          ctx.strokeStyle = n.color || CONFIG.COLORS.ROUTER;
-          ctx.lineWidth = 2;
+          const fwClosed = n.isFirewall && !n.fwOpen;
+          ctx.strokeStyle = n.isFirewall
+            ? (fwClosed ? CONFIG.COLORS.LINK_RED : CONFIG.COLORS.LINK_GREEN)
+            : (n.color || CONFIG.COLORS.ROUTER);
+          ctx.lineWidth = n.isFirewall ? 3 : 2;
           ctx.beginPath();
           ctx.moveTo(0, -14);
           ctx.lineTo(14, 0);
@@ -690,6 +714,15 @@
           ctx.lineTo(-14, 0);
           ctx.closePath();
           ctx.stroke();
+
+          if (fwClosed) {
+            ctx.beginPath();
+            ctx.moveTo(-7, -7);
+            ctx.lineTo(7, 7);
+            ctx.moveTo(7, -7);
+            ctx.lineTo(-7, 7);
+            ctx.stroke();
+          }
 
           // Outgoing link arrow
           if (n.outLinks && n.outLinks.length > 0) {
