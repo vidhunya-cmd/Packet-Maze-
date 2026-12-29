@@ -133,12 +133,14 @@
       hint: "VIRUS ALERT: One link is slowed! Watch link capacity."
     },
     {
-      spawnInterval: 1.4,
-      packetSpeed: 135,
+      spawnInterval: 1.25,
+      packetSpeed: 150,
+      colours: 3,
+      hasOfflineLinks: true,
       deliveryTarget: 12,
       dropLimit: 5,
       timeLimit: 90,
-      hint: ""
+      hint: "3 colours! Watch for WARNING -> OFFLINE links."
     },
     {
       spawnInterval: 1.2,
@@ -255,6 +257,26 @@
       });
     }
 
+    // Level 3: 3 coloured destinations
+    if (safeIndex === 2) {
+      nodes.push({
+        id: "dst_2",
+        type: "destination",
+        x: CONFIG.TILE * 22.5,
+        y: CONFIG.TILE * 13.5,
+        color: CONFIG.COLORS.DEST_COLORS[0],
+        label: "DST2"
+      });
+      nodes.push({
+        id: "dst_3",
+        type: "destination",
+        x: CONFIG.TILE * 1.5,
+        y: CONFIG.TILE * 13.5,
+        color: CONFIG.COLORS.DEST_COLORS[1],
+        label: "DST3"
+      });
+    }
+
     const routerIds = [];
     for (let i = 0; i < teleporters.length; i++) {
       const id = "rtr_tp_" + i;
@@ -303,6 +325,10 @@
       ? { linkIndex: 0, factor: 0.45 }
       : null;
 
+    const offlineState = meta.hasOfflineLinks && links.length > 1
+      ? { timer: 4.0, phase: "IDLE", linkIndex: 1 }
+      : null;
+
     // Give each router candidate outgoing links so players can cycle them
     const allNodeIds = nodes.map((n) => n.id);
     for (let i = 0; i < nodes.length; i++) {
@@ -335,7 +361,8 @@
       nodes,
       links,
       meta,
-      virus
+      virus,
+      offlineState
     };
   }
 

@@ -187,6 +187,7 @@
       // PLAYING
       this.runTime += dt;
       this.timeLeft = Math.max(0, this.timeLeft - dt);
+      this.updateOfflineLinks(dt);
       this.updateLinkPackets(dt);
       if (this.score >= CONFIG.DELIVERY_TARGET) {
         this.state = CONFIG.STATES.WIN;
@@ -421,6 +422,27 @@
       }
     }
 
+    updateOfflineLinks(dt) {
+      const st = this.level && this.level.offlineState;
+      const links = (this.level && this.level.links) || [];
+      if (!st || links.length <= 1) return;
+
+      st.timer -= dt;
+      if (st.timer <= 0) {
+        if (st.phase === "IDLE") {
+          st.phase = "WARNING";
+          st.timer = 2.5;
+        } else if (st.phase === "WARNING") {
+          st.phase = "OFFLINE";
+          st.timer = 3.0;
+        } else {
+          st.phase = "IDLE";
+          st.timer = 4.0;
+          st.linkIndex = (st.linkIndex + 1) % links.length;
+        }
+      }
+    }
+
     updateLinkPackets(dt) {
       const nodes = this.level.nodes || [];
       const links = this.level.links || [];
@@ -437,6 +459,7 @@
         this.packetSpawnTimer = meta.spawnInterval || CONFIG.NET_PACKET_INTERVAL;
         const baseSpeed = meta.packetSpeed || CONFIG.NET_PACKET_SPEED;
         const palette = CONFIG.COLORS.DEST_COLORS;
+        const colourCount = meta.colours || palette.length;
         const virusLink = this.level.virus && links[this.level.virus.linkIndex];
         const virusKey = virusLink ? this.getLinkKey(virusLink.from, virusLink.to) : null;
 
@@ -450,7 +473,7 @@
           const speed = virusKey && linkKey === virusKey
             ? baseSpeed * this.level.virus.factor
             : baseSpeed;
-          const color = palette[(Math.floor(this.time * 2) + s) % palette.length];
+          const color = palette[(Math.floor(this.time * 2) + s) % colourCount];
           this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS);
         }
       }
@@ -592,32 +615,53 @@
         const queued = this.linkQueues[linkKey] ? this.linkQueues[linkKey].length : 0;
         const ratio = active / this.getLinkCapacity();
         const isVirus = this.level.virus && this.level.virus.linkIndex === i;
+        const offSt = this.level.offlineState;
+        const isWarn = offSt && offSt.phase === "WARNING" && offSt.linkIndex === i;
+        const isOff = offSt && offSt.phase === "OFFLINE" && offSt.linkIndex === i;
         let strokeColor = CONFIG.COLORS.LINK_GREEN;
-        if (ratio >= 1 || queued > 0) {
+        if (isOff) {
+          strokeColor = "#475569";
+        } else if (isWarn) {
+          strokeColor = Math.sin(this.time * 12) > 0 ? CONFIG.COLORS.LINK_YELLOW : CONFIG.COLORS.LINK_RED;
+        } else if (ratio >= 1 || queued > 0) {
           strokeColor = CONFIG.COLORS.LINK_RED;
         } else if (ratio >= 0.5) {
           strokeColor = CONFIG.COLORS.LINK_YELLOW;
         }
         ctx.strokeStyle = strokeColor;
-        ctx.globalAlpha = 0.7;
+        ctx.globalAlpha = isOff ? 0.35 : 0.7;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
 
-        if (queued > 0 || isVirus) {
+        if (queued > 0 || isVirus || isWarn || isOff) {
           const mx = (a.x + b.x) / 2;
           const my = (a.y + b.y) / 2;
           ctx.setLineDash([]);
           ctx.globalAlpha = 0.92;
           ctx.fillStyle = "#0b1020";
-          const label = isVirus ? (queued > 0 ? "VIRUS +" + queued : "VIRUS") : "+" + queued;
-          const bw = isVirus ? 58 : 28;
+          let label = "+" + queued;
+          let bw = 28;
+          let fg = CONFIG.COLORS.LINK_RED;
+          if (isOff) {
+            label = "OFFLINE";
+            bw = 64;
+            fg = "#94a3b8";
+          } else if (isWarn) {
+            label = "WARN!";
+            bw = 54;
+            fg = CONFIG.COLORS.LINK_YELLOW;
+          } else if (isVirus) {
+            label = queued > 0 ? "VIRUS +" + queued : "VIRUS";
+            bw = 58;
+            fg = CONFIG.COLORS.TELEPORT;
+          }
           ctx.fillRect(mx - bw / 2, my - 9, bw, 18);
           ctx.font = "bold 11px 'Segoe UI', Tahoma, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillStyle = isVirus ? CONFIG.COLORS.TELEPORT : CONFIG.COLORS.LINK_RED;
+          ctx.fillStyle = fg;
           ctx.fillText(label, mx, my);
           ctx.setLineDash([6, 6]);
         }
