@@ -1,7 +1,7 @@
 (function (window) {
   "use strict";
 
-  const { CONFIG, InputHandler, PacketPlayer, Particle, parseLevel, LEVEL_COUNT } = window.PM;
+  const { CONFIG, InputHandler, PacketPlayer, Particle, LinkPacket, parseLevel, LEVEL_COUNT } = window.PM;
 
   class Game {
     constructor(canvas) {
@@ -13,6 +13,8 @@
       this.level = null;
       this.player = new PacketPlayer(60, 60);
       this.particles = [];
+      this.linkPackets = [];
+      this.packetSpawnTimer = 0;
       this.time = 0;
       this.runTime = 0;
       this.resets = 0;
@@ -28,6 +30,8 @@
       this.level = parseLevel(index);
       this.player.reset(this.level.start.x, this.level.start.y);
       this.particles = [];
+      this.linkPackets = [];
+      this.packetSpawnTimer = 0;
       this.shakeTime = 0;
     }
 
@@ -115,6 +119,7 @@
 
       // State transitions
       if (this.state === CONFIG.STATES.MENU) {
+        this.updateLinkPackets(dt);
         if (this.input.consume("Enter") || click) {
           this.startNewGame();
         }
@@ -155,6 +160,7 @@
 
       // PLAYING
       this.runTime += dt;
+      this.updateLinkPackets(dt);
       this.updatePlayer(dt);
       this.updateDrones(dt);
       this.checkPickups();
@@ -287,6 +293,42 @@
       }
     }
 
+    updateLinkPackets(dt) {
+      const nodes = this.level.nodes || [];
+      const links = this.level.links || [];
+      if (links.length === 0) return;
+
+      this.packetSpawnTimer -= dt;
+      if (this.packetSpawnTimer <= 0) {
+        this.packetSpawnTimer = CONFIG.NET_PACKET_INTERVAL;
+        const nodeMap = {};
+        for (let i = 0; i < nodes.length; i++) {
+          nodeMap[nodes[i].id] = nodes[i];
+        }
+        const palette = CONFIG.COLORS.DEST_COLORS;
+        for (let i = 0; i < links.length; i++) {
+          const l = links[i];
+          const a = nodeMap[l.from];
+          const b = nodeMap[l.to];
+          if (!a || !b) continue;
+          const color = l.color && l.color !== CONFIG.COLORS.LINK
+            ? l.color
+            : palette[i % palette.length];
+          this.linkPackets.push(
+            new LinkPacket(a.x, a.y, b.x, b.y, color, CONFIG.NET_PACKET_SPEED)
+          );
+        }
+      }
+
+      for (let i = this.linkPackets.length - 1; i >= 0; i--) {
+        const pkt = this.linkPackets[i];
+        pkt.update(dt);
+        if (pkt.done) {
+          this.linkPackets.splice(i, 1);
+        }
+      }
+    }
+
     updateParticles(dt) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
@@ -312,6 +354,9 @@
 
       this.drawGrid(ctx);
       this.drawNetwork(ctx);
+      for (let i = 0; i < this.linkPackets.length; i++) {
+        this.linkPackets[i].draw(ctx);
+      }
       this.drawLevel(ctx);
 
       if (this.state !== CONFIG.STATES.MENU) {

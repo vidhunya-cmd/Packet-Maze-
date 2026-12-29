@@ -165,8 +165,59 @@
     }
   }
 
+  class LinkPacket {
+    constructor(ax, ay, bx, by, color, speed) {
+      this.ax = ax;
+      this.ay = ay;
+      this.bx = bx;
+      this.by = by;
+      this.color = color;
+      this.speed = speed || CONFIG.NET_PACKET_SPEED;
+      const dx = bx - ax;
+      const dy = by - ay;
+      this.length = Math.max(1, Math.hypot(dx, dy));
+      this.progress = 0;
+      this.x = ax;
+      this.y = ay;
+      this.done = false;
+    }
+
+    update(dt) {
+      this.progress += (this.speed / this.length) * dt;
+      if (this.progress >= 1) {
+        this.progress = 1;
+        this.done = true;
+      }
+      this.x = this.ax + (this.bx - this.ax) * this.progress;
+      this.y = this.ay + (this.by - this.ay) * this.progress;
+    }
+
+    draw(ctx) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.globalAlpha = 0.28;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   window.PM = window.PM || {};
   window.PM.PacketPlayer = PacketPlayer;
   window.PM.DroneEnemy = DroneEnemy;
   window.PM.Particle = Particle;
+  window.PM.LinkPacket = LinkPacket;
 })(window);
