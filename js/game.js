@@ -39,6 +39,7 @@
       }
       this.unlocked = 0;
       this.bestScores = new Array(LEVEL_COUNT).fill(0);
+      this.audioCtx = null;
       this.loadProgress();
       this.loadLevel(0);
     }
@@ -53,6 +54,38 @@
       this.packetSpawnTimer = 0;
       this.packetSpawnCount = 0;
       this.shakeTime = 0;
+    }
+
+    spawnDropBurst(x, y) {
+      this.spawnBurst(x, y, CONFIG.COLORS.LINK_RED, 16);
+      this.spawnBurst(x, y, "#ffffff", 6);
+    }
+
+    playDeliveryPing() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!this.audioCtx) {
+          this.audioCtx = new AudioCtx();
+        }
+        if (this.audioCtx.state === "suspended") {
+          this.audioCtx.resume();
+        }
+        const now = this.audioCtx.currentTime;
+        const osc = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(this.audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } catch (err) {
+        // Ignore audio errors if blocked or unsupported
+      }
     }
 
     spawnBurst(x, y, color, count) {
@@ -484,7 +517,7 @@
       if (this.state === CONFIG.STATES.PLAYING) {
         this.drops += 1;
       }
-      this.spawnBurst(fromNode.x, fromNode.y, CONFIG.COLORS.LINK_RED, 8);
+      this.spawnDropBurst(fromNode.x, fromNode.y);
       return false;
     }
 
@@ -586,10 +619,11 @@
             if (this.state === CONFIG.STATES.PLAYING) {
               if (pkt.color === node.color) {
                 this.score += pkt.priority ? 2 : 1;
-                this.spawnBurst(node.x, node.y, node.color, 12);
+                this.spawnBurst(node.x, node.y, node.color, 14);
+                this.playDeliveryPing();
               } else {
                 this.drops += 1;
-                this.spawnBurst(node.x, node.y, CONFIG.COLORS.DRONE, 10);
+                this.spawnDropBurst(node.x, node.y);
               }
             }
           } else if (nextHops >= pkt.maxHops || !node || node.type !== "router" || !node.outLinks || node.outLinks.length === 0) {
@@ -597,7 +631,7 @@
               if (this.state === CONFIG.STATES.PLAYING) {
                 this.drops += 1;
               }
-              this.spawnBurst(pkt.x, pkt.y, pkt.color, 6);
+              this.spawnDropBurst(pkt.x, pkt.y);
             }
           } else {
             const nextId = node.outLinks[node.outIndex % node.outLinks.length];
@@ -729,6 +763,23 @@
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
+
+        // Subtle traveling link pulse on active links
+        if (!isOff) {
+          const tPulse = (this.time * 0.55 + i * 0.27) % 1;
+          const px = a.x + (b.x - a.x) * tPulse;
+          const py = a.y + (b.y - a.y) * tPulse;
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.fillStyle = strokeColor;
+          ctx.shadowColor = strokeColor;
+          ctx.shadowBlur = 10;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         if (queued > 0 || isVirus || isWarn || isOff) {
           const mx = (a.x + b.x) / 2;

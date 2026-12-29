@@ -200,20 +200,24 @@
     draw(ctx) {
       ctx.save();
       ctx.translate(this.x, this.y);
+      ctx.shadowColor = this.color;
+      ctx.shadowBlur = this.priority ? 18 : 12;
+
       ctx.beginPath();
-      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
       ctx.fillStyle = this.color;
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.32;
       ctx.fill();
       ctx.globalAlpha = 1;
 
       ctx.beginPath();
-      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
       ctx.fillStyle = this.color;
       ctx.fill();
 
+      ctx.shadowBlur = 0;
       ctx.beginPath();
-      ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      ctx.arc(0, 0, 1.9, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
 
