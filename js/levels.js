@@ -222,6 +222,23 @@
       links.push({ from: routerIds[routerIds.length - 1], to: "dst", color: destColor });
     }
 
+    // Give each router candidate outgoing links so players can cycle them
+    const allNodeIds = nodes.map((n) => n.id);
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.type === "router") {
+        const candidates = allNodeIds.filter((id) => id !== n.id && id !== "src");
+        // Prefer the next sequential link target as the initial outgoing route
+        const linked = links.find((l) => l.from === n.id);
+        if (linked && candidates.indexOf(linked.to) !== -1) {
+          n.outIndex = candidates.indexOf(linked.to);
+        } else {
+          n.outIndex = 0;
+        }
+        n.outLinks = candidates;
+      }
+    }
+
     return {
       index: safeIndex,
       total: RAW_LEVELS.length,

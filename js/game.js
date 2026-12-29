@@ -158,6 +158,23 @@
         return;
       }
 
+      // Click a router to cycle its outgoing link
+      if (click) {
+        const nodes = this.level.nodes || [];
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          if (n.type === "router" && n.outLinks && n.outLinks.length > 0) {
+            const dx = click.x - n.x;
+            const dy = click.y - n.y;
+            if (dx * dx + dy * dy <= 18 * 18) {
+              n.outIndex = (n.outIndex + 1) % n.outLinks.length;
+              this.spawnBurst(n.x, n.y, n.color || CONFIG.COLORS.ROUTER, 8);
+              break;
+            }
+          }
+        }
+      }
+
       // PLAYING
       this.runTime += dt;
       this.updateLinkPackets(dt);
@@ -298,25 +315,35 @@
       const links = this.level.links || [];
       if (links.length === 0) return;
 
+      const nodeMap = {};
+      for (let i = 0; i < nodes.length; i++) {
+        nodeMap[nodes[i].id] = nodes[i];
+      }
+
       this.packetSpawnTimer -= dt;
       if (this.packetSpawnTimer <= 0) {
         this.packetSpawnTimer = CONFIG.NET_PACKET_INTERVAL;
-        const nodeMap = {};
-        for (let i = 0; i < nodes.length; i++) {
-          nodeMap[nodes[i].id] = nodes[i];
-        }
         const palette = CONFIG.COLORS.DEST_COLORS;
-        for (let i = 0; i < links.length; i++) {
-          const l = links[i];
-          const a = nodeMap[l.from];
-          const b = nodeMap[l.to];
-          if (!a || !b) continue;
-          const color = l.color && l.color !== CONFIG.COLORS.LINK
-            ? l.color
-            : palette[i % palette.length];
-          this.linkPackets.push(
-            new LinkPacket(a.x, a.y, b.x, b.y, color, CONFIG.NET_PACKET_SPEED)
-          );
+        const src = nodeMap["src"];
+        if (src) {
+          const firstLink = links.find((l) => l.from === "src") || links[0];
+          const target = nodeMap[firstLink.to];
+          if (target) {
+            const color = palette[Math.floor(this.time * 2) % palette.length];
+            this.linkPackets.push(
+              new LinkPacket(
+                src.x,
+                src.y,
+                target.x,
+                target.y,
+                color,
+                CONFIG.NET_PACKET_SPEED,
+                target.id,
+                0,
+                CONFIG.MAX_PACKET_HOPS
+              )
+            );
+          }
         }
       }
 
@@ -324,7 +351,32 @@
         const pkt = this.linkPackets[i];
         pkt.update(dt);
         if (pkt.done) {
-          this.linkPackets.splice(i, 1);
+          const nextHops = pkt.hops + 1;
+          const node = pkt.targetId ? nodeMap[pkt.targetId] : null;
+          if (nextHops >= pkt.maxHops || !node || node.type !== "router" || !node.outLinks || node.outLinks.length === 0) {
+            if (nextHops >= pkt.maxHops) {
+              this.spawnBurst(pkt.x, pkt.y, pkt.color, 6);
+            }
+            this.linkPackets.splice(i, 1);
+          } else {
+            const nextId = node.outLinks[node.outIndex % node.outLinks.length];
+            const nextNode = nodeMap[nextId];
+            if (!nextNode) {
+              this.linkPackets.splice(i, 1);
+            } else {
+              this.linkPackets[i] = new LinkPacket(
+                node.x,
+                node.y,
+                nextNode.x,
+                nextNode.y,
+                pkt.color,
+                pkt.speed,
+                nextNode.id,
+                nextHops,
+                pkt.maxHops
+              );
+            }
+          }
         }
       }
     }
@@ -453,6 +505,22 @@
           ctx.lineTo(-14, 0);
           ctx.closePath();
           ctx.stroke();
+
+          // Outgoing link arrow
+          if (n.outLinks && n.outLinks.length > 0) {
+            const target = nodeMap[n.outLinks[n.outIndex % n.outLinks.length]];
+            if (target) {
+              const angle = Math.atan2(target.y - n.y, target.x - n.x);
+              ctx.rotate(angle);
+              ctx.fillStyle = n.color || CONFIG.COLORS.ROUTER;
+              ctx.beginPath();
+              ctx.moveTo(22, 0);
+              ctx.lineTo(13, -5);
+              ctx.lineTo(13, 5);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
         } else if (n.type === "destination") {
           ctx.strokeStyle = n.color || CONFIG.COLORS.EXIT;
           ctx.lineWidth = 2.5;

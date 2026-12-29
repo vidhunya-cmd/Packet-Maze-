@@ -166,13 +166,16 @@
   }
 
   class LinkPacket {
-    constructor(ax, ay, bx, by, color, speed) {
+    constructor(ax, ay, bx, by, color, speed, targetId, hops, maxHops) {
       this.ax = ax;
       this.ay = ay;
       this.bx = bx;
       this.by = by;
       this.color = color;
       this.speed = speed || CONFIG.NET_PACKET_SPEED;
+      this.targetId = targetId || null;
+      this.hops = hops || 0;
+      this.maxHops = maxHops || CONFIG.MAX_PACKET_HOPS;
       const dx = bx - ax;
       const dy = by - ay;
       this.length = Math.max(1, Math.hypot(dx, dy));

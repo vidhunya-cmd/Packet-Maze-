@@ -18,6 +18,7 @@
     MAX_LIVES: 3,
     NET_PACKET_INTERVAL: 1.4,
     NET_PACKET_SPEED: 130,
+    MAX_PACKET_HOPS: 20,
 
     STATES: {
       MENU: "MENU",
