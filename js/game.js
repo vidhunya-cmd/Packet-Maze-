@@ -492,10 +492,13 @@
           const speed = virusKey && linkKey === virusKey
             ? baseSpeed * this.level.virus.factor
             : baseSpeed;
-          const color = palette[(Math.floor(this.time * 2) + s) % colourCount];
-          this.packetSpawnCount += 1;
-          const isPriority = Boolean(meta.hasPriority && this.packetSpawnCount % 3 === 0);
-          this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS, isPriority);
+          const burstCount = meta.hasBursts && this.packetSpawnCount % 4 === 0 ? 2 : 1;
+          for (let b = 0; b < burstCount; b++) {
+            const color = palette[(Math.floor(this.time * 2) + s + b) % colourCount];
+            this.packetSpawnCount += 1;
+            const isPriority = Boolean(meta.hasPriority && this.packetSpawnCount % 3 === 0);
+            this.tryEnqueueOrSend(src, target, color, speed, 0, CONFIG.MAX_PACKET_HOPS, isPriority);
+          }
         }
       }
 

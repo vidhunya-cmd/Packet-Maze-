@@ -155,10 +155,16 @@
     {
       spawnInterval: 1.0,
       packetSpeed: 155,
+      colours: 4,
+      hasBursts: true,
+      hasVirus: true,
+      hasOfflineLinks: true,
+      hasFirewall: true,
+      hasPriority: true,
       deliveryTarget: 16,
       dropLimit: 5,
       timeLimit: 90,
-      hint: ""
+      hint: "FINAL: 4 colours, bursts, virus, offline links & firewalls!"
     }
   ];
 
@@ -330,6 +336,34 @@
     const offlineState = meta.hasOfflineLinks && links.length > 1
       ? { timer: 4.0, phase: "IDLE", linkIndex: 1 }
       : null;
+
+    // Level 5: 4 coloured destinations
+    if (safeIndex === 4) {
+      nodes.push({
+        id: "dst_2",
+        type: "destination",
+        x: CONFIG.TILE * 22.5,
+        y: CONFIG.TILE * 1.5,
+        color: CONFIG.COLORS.DEST_COLORS[0],
+        label: "DST2"
+      });
+      nodes.push({
+        id: "dst_3",
+        type: "destination",
+        x: CONFIG.TILE * 1.5,
+        y: CONFIG.TILE * 13.5,
+        color: CONFIG.COLORS.DEST_COLORS[1],
+        label: "DST3"
+      });
+      nodes.push({
+        id: "dst_4",
+        type: "destination",
+        x: CONFIG.TILE * 22.5,
+        y: CONFIG.TILE * 13.5,
+        color: CONFIG.COLORS.DEST_COLORS[2],
+        label: "DST4"
+      });
+    }
 
     // Give each router candidate outgoing links so players can cycle them
     const allNodeIds = nodes.map((n) => n.id);
