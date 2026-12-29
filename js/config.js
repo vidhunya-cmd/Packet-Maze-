@@ -44,7 +44,10 @@
       DRONE: "#ff3d5a",
       DRONE_CORE: "#ffd6dc",
       TEXT: "#e2f1ff",
-      TEXT_MUTED: "#7ea1c4"
+      TEXT_MUTED: "#7ea1c4",
+      LINK: "#1f4e7a",
+      ROUTER: "#38bdf8",
+      DEST_COLORS: ["#00e676", "#ffca28", "#d500f9", "#ff7043"]
     }
   };
 

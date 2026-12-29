@@ -163,6 +163,65 @@
       grid.push(rowArr);
     }
 
+    const nodes = [];
+    const links = [];
+
+    nodes.push({
+      id: "src",
+      type: "source",
+      x: start.x,
+      y: start.y,
+      color: CONFIG.COLORS.PLAYER,
+      label: "SRC"
+    });
+
+    const destColor = CONFIG.COLORS.DEST_COLORS[safeIndex % CONFIG.COLORS.DEST_COLORS.length];
+    nodes.push({
+      id: "dst",
+      type: "destination",
+      x: exit.x,
+      y: exit.y,
+      color: destColor,
+      label: "DST"
+    });
+
+    const routerIds = [];
+    for (let i = 0; i < teleporters.length; i++) {
+      const id = "rtr_tp_" + i;
+      routerIds.push(id);
+      nodes.push({
+        id,
+        type: "router",
+        x: teleporters[i].x,
+        y: teleporters[i].y,
+        color: CONFIG.COLORS.TELEPORT,
+        label: "R" + (i + 1)
+      });
+    }
+
+    for (let i = 0; i < keys.length; i++) {
+      const id = "rtr_key_" + i;
+      routerIds.push(id);
+      nodes.push({
+        id,
+        type: "router",
+        x: keys[i].x,
+        y: keys[i].y,
+        color: CONFIG.COLORS.KEY,
+        label: "K" + (i + 1)
+      });
+    }
+
+    if (routerIds.length === 0) {
+      links.push({ from: "src", to: "dst", color: CONFIG.COLORS.LINK });
+    } else {
+      links.push({ from: "src", to: routerIds[0], color: CONFIG.COLORS.LINK });
+      for (let i = 0; i < routerIds.length - 1; i++) {
+        links.push({ from: routerIds[i], to: routerIds[i + 1], color: CONFIG.COLORS.LINK });
+      }
+      links.push({ from: routerIds[routerIds.length - 1], to: "dst", color: destColor });
+    }
+
     return {
       index: safeIndex,
       total: RAW_LEVELS.length,
@@ -174,7 +233,9 @@
       keys,
       gates,
       teleporters,
-      drones
+      drones,
+      nodes,
+      links
     };
   }
 

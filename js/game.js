@@ -311,6 +311,7 @@
       ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
 
       this.drawGrid(ctx);
+      this.drawNetwork(ctx);
       this.drawLevel(ctx);
 
       if (this.state !== CONFIG.STATES.MENU) {
@@ -356,6 +357,67 @@
         ctx.lineTo(CONFIG.WIDTH, y);
       }
       ctx.stroke();
+    }
+
+    drawNetwork(ctx) {
+      const nodes = this.level.nodes || [];
+      const links = this.level.links || [];
+      const nodeMap = {};
+      for (let i = 0; i < nodes.length; i++) {
+        nodeMap[nodes[i].id] = nodes[i];
+      }
+
+      // Draw links between nodes
+      ctx.save();
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -this.time * 24;
+      for (let i = 0; i < links.length; i++) {
+        const l = links[i];
+        const a = nodeMap[l.from];
+        const b = nodeMap[l.to];
+        if (!a || !b) continue;
+        ctx.strokeStyle = l.color || CONFIG.COLORS.LINK;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      // Draw sources, routers, and coloured destinations
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        ctx.save();
+        ctx.translate(n.x, n.y);
+        if (n.type === "source") {
+          ctx.strokeStyle = n.color || CONFIG.COLORS.PLAYER;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (n.type === "router") {
+          ctx.strokeStyle = n.color || CONFIG.COLORS.ROUTER;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(14, 0);
+          ctx.lineTo(0, 14);
+          ctx.lineTo(-14, 0);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (n.type === "destination") {
+          ctx.strokeStyle = n.color || CONFIG.COLORS.EXIT;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
     }
 
     drawLevel(ctx) {
