@@ -27,6 +27,19 @@
       this.shakeTime = 0;
       this.pauseBtn = { x: CONFIG.WIDTH - 134, y: 6, w: 34, h: 28 };
       this.restartBtn = { x: CONFIG.WIDTH - 92, y: 6, w: 82, h: 28 };
+      this.levelButtons = [];
+      for (let i = 0; i < LEVEL_COUNT; i++) {
+        this.levelButtons.push({
+          index: i,
+          x: CONFIG.WIDTH / 2 - (LEVEL_COUNT * 110 - 14) / 2 + i * 110,
+          y: CONFIG.HEIGHT / 2 + 88,
+          w: 96,
+          h: 62
+        });
+      }
+      this.unlocked = 0;
+      this.bestScores = new Array(LEVEL_COUNT).fill(0);
+      this.loadProgress();
       this.loadLevel(0);
     }
 
@@ -105,7 +118,52 @@
       return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
     }
 
-    startNewGame() {
+    loadProgress() {
+      try {
+        const raw = window.localStorage.getItem("packet_maze_progress");
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.unlocked === "number") {
+          this.unlocked = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(data.unlocked)));
+        }
+        if (Array.isArray(data.bestScores)) {
+          for (let i = 0; i < LEVEL_COUNT; i++) {
+            if (typeof data.bestScores[i] === "number" && data.bestScores[i] > 0) {
+              this.bestScores[i] = data.bestScores[i];
+            }
+          }
+        }
+      } catch (err) {
+        // Ignore storage errors (private browsing / quota / disabled)
+      }
+    }
+
+    saveProgress() {
+      try {
+        window.localStorage.setItem(
+          "packet_maze_progress",
+          JSON.stringify({
+            unlocked: this.unlocked,
+            bestScores: this.bestScores
+          })
+        );
+      } catch (err) {
+        // Ignore storage errors
+      }
+    }
+
+    recordLevelWin() {
+      if (this.score > (this.bestScores[this.levelIndex] || 0)) {
+        this.bestScores[this.levelIndex] = this.score;
+      }
+      if (this.levelIndex + 1 < LEVEL_COUNT && this.levelIndex + 1 > this.unlocked) {
+        this.unlocked = this.levelIndex + 1;
+      }
+      this.saveProgress();
+    }
+
+    startNewGame(levelIdx) {
+      const target = typeof levelIdx === "number" ? levelIdx : 0;
       this.state = CONFIG.STATES.PLAYING;
       this.runTime = 0;
       this.resets = 0;
@@ -113,7 +171,7 @@
       this.drops = 0;
       this.timeLeft = CONFIG.TIME_LIMIT;
       this.lives = CONFIG.MAX_LIVES;
-      this.loadLevel(0);
+      this.loadLevel(target);
     }
 
     update(dt) {
@@ -130,8 +188,18 @@
       // State transitions
       if (this.state === CONFIG.STATES.MENU) {
         this.updateLinkPackets(dt);
-        if (this.input.consume("Enter") || click) {
-          this.startNewGame();
+        if (click) {
+          for (let i = 0; i < this.levelButtons.length; i++) {
+            const btn = this.levelButtons[i];
+            if (i <= this.unlocked && this.isPointInRect(click.x, click.y, btn)) {
+              this.startNewGame(i);
+              this.input.clearFrame();
+              return;
+            }
+          }
+        }
+        if (this.input.consume("Enter")) {
+          this.startNewGame(0);
         }
         this.input.clearFrame();
         return;
@@ -193,6 +261,7 @@
       this.updateOfflineLinks(dt);
       this.updateLinkPackets(dt);
       if (this.score >= CONFIG.DELIVERY_TARGET) {
+        this.recordLevelWin();
         this.state = CONFIG.STATES.WIN;
         this.input.clearFrame();
         return;
@@ -326,8 +395,10 @@
       if (dx * dx + dy * dy < 20 * 20) {
         this.spawnBurst(this.level.exit.x, this.level.exit.y, CONFIG.COLORS.EXIT, 26);
         if (this.levelIndex + 1 >= LEVEL_COUNT) {
+          this.recordLevelWin();
           this.state = CONFIG.STATES.WIN;
         } else {
+          this.recordLevelWin();
           this.loadLevel(this.levelIndex + 1);
           this.state = CONFIG.STATES.PLAYING;
         }
@@ -963,6 +1034,35 @@
       ctx.fillStyle = CONFIG.COLORS.TEXT;
       ctx.fillText("Press Enter to Start", CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2 + 46);
       ctx.globalAlpha = 1;
+
+      // Level select buttons with unlock order and best scores
+      for (let i = 0; i < this.levelButtons.length; i++) {
+        const btn = this.levelButtons[i];
+        const locked = i > this.unlocked;
+        const hover = !locked && this.isPointInRect(this.input.mouseX, this.input.mouseY, btn);
+        ctx.fillStyle = locked
+          ? "rgba(15, 23, 42, 0.65)"
+          : hover
+            ? "rgba(0, 229, 255, 0.22)"
+            : "rgba(15, 23, 42, 0.9)";
+        ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+        ctx.strokeStyle = locked ? "#334155" : hover ? CONFIG.COLORS.PLAYER : CONFIG.COLORS.WALL_BORDER;
+        ctx.lineWidth = hover ? 2 : 1.5;
+        ctx.strokeRect(btn.x + 0.5, btn.y + 0.5, btn.w - 1, btn.h - 1);
+
+        ctx.textAlign = "center";
+        ctx.font = "bold 16px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = locked ? "#64748b" : CONFIG.COLORS.TEXT;
+        ctx.fillText("LVL " + (i + 1), btn.x + btn.w / 2, btn.y + 22);
+
+        ctx.font = "600 11px 'Segoe UI', Tahoma, sans-serif";
+        ctx.fillStyle = locked ? "#475569" : CONFIG.COLORS.SHARD;
+        ctx.fillText(
+          locked ? "LOCKED" : "BEST: " + (this.bestScores[i] || 0),
+          btn.x + btn.w / 2,
+          btn.y + 44
+        );
+      }
     }
 
     drawCenterOverlay(ctx, title, subtitle) {
