@@ -18,6 +18,8 @@
       this.resets = 0;
       this.lives = CONFIG.MAX_LIVES;
       this.shakeTime = 0;
+      this.pauseBtn = { x: CONFIG.WIDTH - 134, y: 6, w: 34, h: 28 };
+      this.restartBtn = { x: CONFIG.WIDTH - 92, y: 6, w: 82, h: 28 };
       this.loadLevel(0);
     }
 
@@ -88,6 +90,10 @@
       return false;
     }
 
+    isPointInRect(px, py, rect) {
+      return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+    }
+
     startNewGame() {
       this.state = CONFIG.STATES.PLAYING;
       this.runTime = 0;
@@ -103,9 +109,13 @@
         this.shakeTime = Math.max(0, this.shakeTime - dt);
       }
 
+      const click = this.input.getClick();
+      const clickedPause = click && this.isPointInRect(click.x, click.y, this.pauseBtn);
+      const clickedRestart = click && this.isPointInRect(click.x, click.y, this.restartBtn);
+
       // State transitions
       if (this.state === CONFIG.STATES.MENU) {
-        if (this.input.consume("Enter") || this.input.consumeClick()) {
+        if (this.input.consume("Enter") || click) {
           this.startNewGame();
         }
         this.input.clearFrame();
@@ -114,27 +124,31 @@
 
       if (this.state === CONFIG.STATES.WIN || this.state === CONFIG.STATES.LOSE) {
         this.updateParticles(dt);
-        if (this.input.consume("Enter") || this.input.consumeClick()) {
+        if (this.input.consume("Enter") || click) {
           this.startNewGame();
         }
         this.input.clearFrame();
         return;
       }
 
-      if (this.input.consume("KeyP")) {
+      if (this.input.consume("KeyP") || clickedPause) {
         this.state = this.state === CONFIG.STATES.PAUSED ? CONFIG.STATES.PLAYING : CONFIG.STATES.PAUSED;
         this.input.clearFrame();
         return;
       }
 
-      if (this.state === CONFIG.STATES.PAUSED) {
+      if (this.input.consume("KeyR") || clickedRestart) {
+        if (this.state === CONFIG.STATES.PAUSED) {
+          this.startNewGame();
+        } else {
+          this.resets += 1;
+          this.loadLevel(this.levelIndex);
+        }
         this.input.clearFrame();
         return;
       }
 
-      if (this.input.consume("KeyR")) {
-        this.resets += 1;
-        this.loadLevel(this.levelIndex);
+      if (this.state === CONFIG.STATES.PAUSED) {
         this.input.clearFrame();
         return;
       }
@@ -465,10 +479,32 @@
       ctx.fillText(text, 20, 20);
 
       ctx.fillStyle = "rgba(7, 11, 22, 0.72)";
-      ctx.fillRect(CONFIG.WIDTH - 190, 6, 180, 28);
+      ctx.fillRect(CONFIG.WIDTH - 220, 6, 78, 28);
       ctx.textAlign = "right";
       ctx.fillStyle = CONFIG.COLORS.TEXT_MUTED;
-      ctx.fillText(this.runTime.toFixed(1) + "s  |  R: Reset", CONFIG.WIDTH - 20, 20);
+      ctx.fillText(this.runTime.toFixed(1) + "s", CONFIG.WIDTH - 150, 20);
+
+      // Clickable P (Pause) button
+      const pHover = this.isPointInRect(this.input.mouseX, this.input.mouseY, this.pauseBtn);
+      ctx.fillStyle = pHover ? "#1e3a5f" : "rgba(7, 11, 22, 0.85)";
+      ctx.fillRect(this.pauseBtn.x, this.pauseBtn.y, this.pauseBtn.w, this.pauseBtn.h);
+      ctx.strokeStyle = this.state === CONFIG.STATES.PAUSED ? CONFIG.COLORS.PLAYER : CONFIG.COLORS.WALL_BORDER;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(this.pauseBtn.x + 0.5, this.pauseBtn.y + 0.5, this.pauseBtn.w - 1, this.pauseBtn.h - 1);
+      ctx.textAlign = "center";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      ctx.fillText("P", this.pauseBtn.x + this.pauseBtn.w / 2, this.pauseBtn.y + this.pauseBtn.h / 2);
+
+      // Clickable Restart button
+      const rHover = this.isPointInRect(this.input.mouseX, this.input.mouseY, this.restartBtn);
+      ctx.fillStyle = rHover ? "#1e3a5f" : "rgba(7, 11, 22, 0.85)";
+      ctx.fillRect(this.restartBtn.x, this.restartBtn.y, this.restartBtn.w, this.restartBtn.h);
+      ctx.strokeStyle = CONFIG.COLORS.WALL_BORDER;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(this.restartBtn.x + 0.5, this.restartBtn.y + 0.5, this.restartBtn.w - 1, this.restartBtn.h - 1);
+      ctx.textAlign = "center";
+      ctx.fillStyle = CONFIG.COLORS.TEXT;
+      ctx.fillText("RESTART", this.restartBtn.x + this.restartBtn.w / 2, this.restartBtn.y + this.restartBtn.h / 2);
     }
 
     drawTitleOverlay(ctx) {

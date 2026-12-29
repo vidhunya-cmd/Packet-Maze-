@@ -6,6 +6,9 @@
       this.keys = new Set();
       this.justPressed = new Set();
       this.clicked = false;
+      this.clickPos = null;
+      this.mouseX = 0;
+      this.mouseY = 0;
       this.canvas = canvas;
 
       this._onKeyDown = (e) => {
@@ -33,7 +36,30 @@
         this.keys.clear();
       };
 
-      this._onClick = () => {
+      this._toCanvasCoords = (e) => {
+        if (!this.canvas) {
+          return { x: 0, y: 0 };
+        }
+        const rect = this.canvas.getBoundingClientRect();
+        const scaleX = rect.width > 0 ? this.canvas.width / rect.width : 1;
+        const scaleY = rect.height > 0 ? this.canvas.height / rect.height : 1;
+        return {
+          x: (e.clientX - rect.left) * scaleX,
+          y: (e.clientY - rect.top) * scaleY
+        };
+      };
+
+      this._onMouseMove = (e) => {
+        const pos = this._toCanvasCoords(e);
+        this.mouseX = pos.x;
+        this.mouseY = pos.y;
+      };
+
+      this._onClick = (e) => {
+        const pos = this._toCanvasCoords(e);
+        this.mouseX = pos.x;
+        this.mouseY = pos.y;
+        this.clickPos = pos;
         this.clicked = true;
       };
 
@@ -41,6 +67,7 @@
       window.addEventListener("keyup", this._onKeyUp);
       window.addEventListener("blur", this._onBlur);
       if (this.canvas) {
+        this.canvas.addEventListener("mousemove", this._onMouseMove);
         this.canvas.addEventListener("click", this._onClick);
       }
     }
@@ -60,14 +87,26 @@
     consumeClick() {
       if (this.clicked) {
         this.clicked = false;
+        this.clickPos = null;
         return true;
       }
       return false;
     }
 
+    getClick() {
+      if (this.clicked && this.clickPos) {
+        const pos = this.clickPos;
+        this.clicked = false;
+        this.clickPos = null;
+        return pos;
+      }
+      return null;
+    }
+
     clearFrame() {
       this.justPressed.clear();
       this.clicked = false;
+      this.clickPos = null;
     }
 
     getMoveVector() {
